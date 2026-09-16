@@ -29,7 +29,14 @@ data class CertificateRenderData(
     val signerRole: String,
     val recipientName: String,
     val issueDateLabel: String,
-    val issueDateText: String
+    val issueDateText: String,
+    // Same account branding every PdfExporter's PdfLetterhead already draws on reports (see
+    // PdfBrandingProvider) — null/blank fields just don't draw their line, same "all optional"
+    // spirit as PdfBranding.NONE. Certificates previously showed [companyName] alone with no
+    // address/contact info anywhere, even for accounts that already have it saved for reports.
+    val address: String? = null,
+    val phone: String? = null,
+    val website: String? = null
 )
 
 // ---- Shared drawing helpers -------------------------------------------------------------------
@@ -122,6 +129,79 @@ private fun Canvas.drawBitmapInCircle(bitmap: Bitmap, centerX: Float, centerY: F
     restoreToCount(save)
 }
 
+/** Landscape-certificate counterpart to PdfLetterhead.draw() for reports — logo left, business
+ *  name/address/contact stacked right, then a divider, returning the new content-start Y. Every
+ *  template below calls this once at the very top (inside its own border insets) instead of each
+ *  drawing its own ad-hoc centered logo + bare uppercase company-name caption, so every
+ *  certificate now shows the same account branding reports already do (PdfBrandingProvider) —
+ *  logo, address, phone, website — not just a name.
+ *
+ *  A no-op returning [y] unchanged when there's truly nothing to show (no logo, no company name,
+ *  no address/phone/website) — same as PdfBranding.NONE — so an account with nothing set doesn't
+ *  get a bare divider line wasting space at the top.
+ *
+ *  [nameTypeface]/[nameColor]/[subColor]/[dividerColor] are template-supplied so the header still
+ *  reads as part of THAT template's own palette/typeface rather than looking identically stamped
+ *  onto all eight — only the structure (logo left, text right, divider) is shared. */
+private fun Canvas.drawCertificateLetterhead(
+    x: Float,
+    y: Float,
+    maxWidth: Float,
+    data: CertificateRenderData,
+    logoBitmap: Bitmap?,
+    nameTypeface: Typeface?,
+    nameColor: Int,
+    subColor: Int,
+    dividerColor: Int
+): Float {
+    if (logoBitmap == null && data.companyName.isBlank() && data.address.isNullOrBlank() &&
+        data.phone.isNullOrBlank() && data.website.isNullOrBlank()
+    ) return y
+
+    val logoSize = 44f
+    var textX = x
+    if (logoBitmap != null) {
+        drawBitmapInCircle(logoBitmap, x + logoSize / 2f, y + logoSize / 2f, logoSize / 2f)
+        textX = x + logoSize + 14f
+    }
+    val textWidth = maxWidth - (textX - x)
+    var ty = y + 12f
+
+    if (data.companyName.isNotBlank()) {
+        val namePaint = paint(nameColor, 13f, nameTypeface).apply { isFakeBoldText = true }
+        wrapText(data.companyName, namePaint, textWidth).take(2).forEach { line ->
+            drawText(line, textX, ty, namePaint)
+            ty += 15f
+        }
+    }
+
+    if (!data.address.isNullOrBlank()) {
+        val addressPaint = paint(subColor, 9.5f, nameTypeface)
+        wrapText(data.address, addressPaint, textWidth).take(2).forEach { line ->
+            drawText(line, textX, ty, addressPaint)
+            ty += 11f
+        }
+    }
+
+    val contact = listOfNotNull(
+        data.phone?.takeIf { it.isNotBlank() }?.let { "Ph: $it" },
+        data.website?.takeIf { it.isNotBlank() }
+    ).joinToString("   •   ")
+    if (contact.isNotBlank()) {
+        val contactPaint = paint(subColor, 8.5f, nameTypeface)
+        wrapText(contact, contactPaint, textWidth).take(1).forEach { line ->
+            drawText(line, textX, ty, contactPaint)
+            ty += 10f
+        }
+    }
+
+    val logoBottom = y + logoSize
+    val blockBottom = maxOf(logoBottom, ty - 4f) + 8f
+    val dividerPaint = paint(dividerColor, 0f).apply { strokeWidth = 1f }
+    drawLine(x, blockBottom, x + maxWidth, blockBottom, dividerPaint)
+    return blockBottom + 20f
+}
+
 // ---- Traditional ---------------------------------------------------------------------------
 
 /** Double-line gold border, gothic title, cursive recipient name, laurel-flourish fallback logo. */
@@ -158,34 +238,19 @@ fun drawCertificateTraditional(
     }
 
     val centerX = width / 2f
-    var y = 70f
-
-    if (logoBitmap != null) {
-        canvas.drawBitmapCentered(logoBitmap, centerX, y, 56f)
-        y += 44f
-    } else {
-        // Simple laurel-ish flourish: a couple of curved/angled short strokes either side of center.
-        val flourishPaint = paint(gold, 0f).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f }
-        val leaf = Path().apply {
-            moveTo(centerX - 30f, y)
-            quadTo(centerX - 14f, y - 14f, centerX - 4f, y)
-            quadTo(centerX - 14f, y + 6f, centerX - 30f, y)
-        }
-        canvas.drawPath(leaf, flourishPaint)
-        val leafMirror = Path().apply {
-            moveTo(centerX + 30f, y)
-            quadTo(centerX + 14f, y - 14f, centerX + 4f, y)
-            quadTo(centerX + 14f, y + 6f, centerX + 30f, y)
-        }
-        canvas.drawPath(leafMirror, flourishPaint)
-        y += 30f
-    }
-
-    val companyPaint = paint(Color.parseColor("#999999"), 13f, tf = null, align = Paint.Align.CENTER).apply {
-        applyLetterSpacing(this, 0.15f)
-    }
-    canvas.drawText(data.companyName.uppercase(), centerX, y, companyPaint)
-    y += 34f
+    val headerX = innerInset + 16f
+    var y = canvas.drawCertificateLetterhead(
+        x = headerX,
+        y = innerInset + 14f,
+        maxWidth = width - 2f * headerX,
+        data = data,
+        logoBitmap = logoBitmap,
+        nameTypeface = null,
+        nameColor = Color.parseColor("#333333"),
+        subColor = Color.parseColor("#999999"),
+        dividerColor = gold
+    )
+    y = maxOf(y, 84f)
 
     val titleTf = typefaceOf(context, R.font.unifraktur_maguntia_regular)
     val titlePaint = paint(Color.parseColor("#111111"), 40f, titleTf, Paint.Align.CENTER)
@@ -262,24 +327,20 @@ fun drawCertificateModern(
     val poppinsSemibold = typefaceOf(context, R.font.poppins_semibold)
     val poppinsRegular = typefaceOf(context, R.font.poppins_regular)
 
-    val badgeCenterX = blockWidth / 2f
-    if (logoBitmap != null) {
-        canvas.drawBitmapInCircle(logoBitmap, badgeCenterX, height / 2f - 40f, 34f)
-    } else {
-        canvas.drawInitialBadge(
-            badgeCenterX, height / 2f - 40f, 34f,
-            badgeColor = Color.WHITE,
-            initial = data.companyName.trim().firstOrNull()?.uppercase() ?: "?",
-            textColor = brandIndigo,
-            tf = poppinsBold
-        )
-    }
-    val companyBlockPaint = paint(Color.WHITE, 11f, poppinsSemibold, Paint.Align.CENTER).apply { applyLetterSpacing(this, 0.08f) }
-    canvas.drawCenteredWrapped(data.companyName.uppercase(), badgeCenterX, height - 50f, blockWidth - 20f, companyBlockPaint, 14f)
-
     val contentLeft = blockWidth + 56f
     val contentWidth = width - contentLeft - 56f
-    var y = 110f
+    var y = canvas.drawCertificateLetterhead(
+        x = contentLeft,
+        y = 46f,
+        maxWidth = contentWidth,
+        data = data,
+        logoBitmap = logoBitmap,
+        nameTypeface = poppinsSemibold,
+        nameColor = Color.parseColor("#0F172A"),
+        subColor = Color.parseColor("#64748B"),
+        dividerColor = Color.parseColor("#CBD5E1")
+    )
+    y = maxOf(y, 110f)
 
     val titlePaint = paint(Color.parseColor("#0F172A"), 34f, poppinsBold)
     val bodyPaint = paint(Color.parseColor("#475569"), 13f, poppinsRegular)
@@ -347,29 +408,31 @@ fun drawCertificateSimple(
     val garamond = typefaceOf(context, R.font.eb_garamond)
     val garamondItalic = typefaceOf(context, R.font.eb_garamond_italic)
     val centerX = width / 2f
-    var y = 110f
+    val headerX = 60f
+    var y = canvas.drawCertificateLetterhead(
+        x = headerX,
+        y = 58f,
+        maxWidth = width - 2f * headerX,
+        data = data,
+        logoBitmap = logoBitmap,
+        nameTypeface = garamond,
+        nameColor = Color.parseColor("#111111"),
+        subColor = Color.parseColor("#8A8A8A"),
+        dividerColor = Color.parseColor("#E5E7EB")
+    )
+    y = maxOf(y, 110f)
 
     val titlePaint = paint(Color.parseColor("#111111"), 26f, garamond, Paint.Align.CENTER).apply { applyLetterSpacing(this, 0.14f) }
     val bodyPaint = paint(Color.parseColor("#4B4B4B"), 12.5f, garamondItalic, Paint.Align.CENTER)
 
-    // Vertically center the whole block (header mark, title, name, body) in the
-    // space above the footer instead of always hugging the top.
-    val headerGap = if (logoBitmap != null) 40f else 30f
+    // Vertically center the [title, name, body] block in the space above the footer instead of
+    // always hugging the top.
     val titleLines = wrapText(data.title.uppercase(), titlePaint, width - 280f).size
     val bodyLines = wrapText(data.bodyText, bodyPaint, width - 320f).size
-    val blockNaturalHeight = headerGap + titleLines * 32f + 112f + bodyLines * 20f
+    val blockNaturalHeight = titleLines * 32f + 112f + bodyLines * 20f
     val footerZoneTop = height - 80f - 45f
     val offset = ((footerZoneTop - y - blockNaturalHeight) / 2f).coerceAtLeast(0f)
     y += offset
-
-    if (logoBitmap != null) {
-        canvas.drawBitmapCentered(logoBitmap, centerX, y, 44f)
-        y += 40f
-    } else {
-        val companyPaint = paint(Color.parseColor("#111111"), 12f, garamond, Paint.Align.CENTER).apply { applyLetterSpacing(this, 0.2f) }
-        canvas.drawText(data.companyName.uppercase(), centerX, y, companyPaint)
-        y += 30f
-    }
 
     y = canvas.drawCenteredWrapped(data.title.uppercase(), centerX, y, width - 280f, titlePaint, 32f)
     y += 30f
@@ -420,28 +483,59 @@ fun drawCertificateCorporate(
     val navy = Color.parseColor("#1E293B")
     canvas.drawColor(Color.WHITE)
 
-    val headerHeight = 70f
+    val garamond = typefaceOf(context, R.font.eb_garamond)
+
+    // Band grows to fit a full letterhead (name + address + contact) instead of a single fixed-
+    // height row that only ever had room for the company name — same account branding every
+    // other template now shows (see drawCertificateLetterhead's KDoc), just laid out inside this
+    // template's own navy band rather than on a white ground with a hairline divider.
+    val hasHeaderContent = logoBitmap != null || data.companyName.isNotBlank() ||
+        !data.address.isNullOrBlank() || !data.phone.isNullOrBlank() || !data.website.isNullOrBlank()
+    val headerHeight = if (hasHeaderContent) 88f else 54f
     canvas.drawRect(0f, 0f, width, headerHeight, paint(navy, 0f))
     // Echo the navy band as a thin strip at the very bottom for symmetry.
     canvas.drawRect(0f, height - 6f, width, height, paint(navy, 0f))
 
-    val garamond = typefaceOf(context, R.font.eb_garamond)
+    val badgeRadius = 22f
     val badgeCenterX = 70f
     val badgeCenterY = headerHeight / 2f
     if (logoBitmap != null) {
-        canvas.drawBitmapInCircle(logoBitmap, badgeCenterX, badgeCenterY, 22f)
-    } else {
+        canvas.drawBitmapInCircle(logoBitmap, badgeCenterX, badgeCenterY, badgeRadius)
+    } else if (data.companyName.isNotBlank()) {
         canvas.drawInitialBadge(
-            badgeCenterX, badgeCenterY, 22f,
+            badgeCenterX, badgeCenterY, badgeRadius,
             badgeColor = Color.WHITE,
             initial = data.companyName.trim().firstOrNull()?.uppercase() ?: "?",
             textColor = navy,
             tf = garamond
         )
     }
-    val companyPaint = paint(Color.WHITE, 15f, garamond).apply { applyLetterSpacing(this, 0.1f) }
-    val fm = companyPaint.fontMetrics
-    canvas.drawText(data.companyName.uppercase(), badgeCenterX + 40f, badgeCenterY - (fm.ascent + fm.descent) / 2f, companyPaint)
+
+    val textX = badgeCenterX + badgeRadius + 18f
+    val textWidth = width - textX - 60f
+    var ty = headerHeight / 2f - 12f
+    if (data.companyName.isNotBlank()) {
+        val namePaint = paint(Color.WHITE, 14f, garamond).apply { applyLetterSpacing(this, 0.08f) }
+        wrapText(data.companyName.uppercase(), namePaint, textWidth).take(1).forEach { line ->
+            canvas.drawText(line, textX, ty, namePaint)
+            ty += 15f
+        }
+    }
+    if (!data.address.isNullOrBlank()) {
+        val addressPaint = paint(Color.parseColor("#CBD5E1"), 9f, garamond)
+        wrapText(data.address, addressPaint, textWidth).take(1).forEach { line ->
+            canvas.drawText(line, textX, ty, addressPaint)
+            ty += 11f
+        }
+    }
+    val contact = listOfNotNull(
+        data.phone?.takeIf { it.isNotBlank() }?.let { "Ph: $it" },
+        data.website?.takeIf { it.isNotBlank() }
+    ).joinToString("   •   ")
+    if (contact.isNotBlank()) {
+        val contactPaint = paint(Color.parseColor("#94A3B8"), 8.5f, garamond)
+        canvas.drawText(contact, textX, ty, contactPaint)
+    }
 
     val centerX = width / 2f
     var y = headerHeight + 66f
@@ -470,7 +564,6 @@ fun drawCertificateCorporate(
     // Formal two-column footer with a thin vertical rule between the columns.
     val footerY = height - 60f
     val leftX = 90f
-    val dividerX = width / 2f
     val rightX = width - 90f
 
     if (signatureBitmap != null) {
@@ -486,12 +579,19 @@ fun drawCertificateCorporate(
     val signerRolePaint = paint(Color.parseColor("#64748B"), 9f, garamond)
     canvas.drawText(data.signerRole, leftX, footerY + 28f, signerRolePaint)
 
+    // Divider sits just left of the date block — measured from the actual label/date text widths
+    // rather than a fixed page-center position, which used to leave a large dead gap between the
+    // rule and the (right-aligned) date whenever the signature column's own content was short.
+    val dateLabelPaint = paint(Color.parseColor("#64748B"), 8f, garamond, Paint.Align.RIGHT).apply { applyLetterSpacing(this, 0.1f) }
+    val datePaint = paint(navy, 12f, garamond, Paint.Align.RIGHT)
+    val dateLabelText = data.issueDateLabel.uppercase()
+    val dateBlockWidth = maxOf(dateLabelPaint.measureText(dateLabelText), datePaint.measureText(data.issueDateText))
+    val dividerX = (rightX - dateBlockWidth - 28f).coerceAtLeast(leftX + 160f)
+
     val verticalRulePaint = paint(Color.parseColor("#475569"), 0f).apply { strokeWidth = 1f }
     canvas.drawLine(dividerX, footerY - 32f, dividerX, footerY + 28f, verticalRulePaint)
 
-    val dateLabelPaint = paint(Color.parseColor("#64748B"), 8f, garamond, Paint.Align.RIGHT).apply { applyLetterSpacing(this, 0.1f) }
-    canvas.drawText(data.issueDateLabel.uppercase(), rightX, footerY - 4f, dateLabelPaint)
-    val datePaint = paint(navy, 12f, garamond, Paint.Align.RIGHT)
+    canvas.drawText(dateLabelText, rightX, footerY - 4f, dateLabelPaint)
     canvas.drawText(data.issueDateText, rightX, footerY + 14f, datePaint)
 }
 
@@ -541,18 +641,19 @@ fun drawCertificateElegant(
     val garamond = typefaceOf(context, R.font.eb_garamond)
     val garamondItalic = typefaceOf(context, R.font.eb_garamond_italic)
     val centerX = width / 2f
-    var y = 78f
-
-    if (logoBitmap != null) {
-        canvas.drawBitmapInCircle(logoBitmap, centerX, y + 8f, 30f)
-        y += 56f
-    } else {
-        val companyPaint = paint(Color.parseColor("#8A6B72"), 12f, garamondItalic, Paint.Align.CENTER).apply {
-            applyLetterSpacing(this, 0.12f)
-        }
-        canvas.drawText(data.companyName.uppercase(), centerX, y, companyPaint)
-        y += 30f
-    }
+    val headerX = innerInset + 18f
+    var y = canvas.drawCertificateLetterhead(
+        x = headerX,
+        y = innerInset + 16f,
+        maxWidth = width - 2f * headerX,
+        data = data,
+        logoBitmap = logoBitmap,
+        nameTypeface = garamondItalic,
+        nameColor = Color.parseColor("#3A2C30"),
+        subColor = Color.parseColor("#8A6B72"),
+        dividerColor = rose
+    )
+    y = maxOf(y, 92f)
 
     val titlePaint = paint(Color.parseColor("#3A2C30"), 34f, garamond, Paint.Align.CENTER).apply {
         applyLetterSpacing(this, 0.04f)
@@ -657,7 +758,35 @@ fun drawCertificateRibbon(
         )
     }
 
-    var y = medalCenterY + medalRadius + 60f
+    // Business name/address/contact, centered beneath the ribbon medal — the medal already
+    // stands in for the logo, so this only needs the text half of the usual letterhead (see
+    // drawCertificateLetterhead's KDoc for why every template now shows this; Ribbon's medal
+    // centerpiece doesn't fit that helper's left-aligned logo-plus-text structure, so this is
+    // hand-rolled to match the template's own centered composition instead).
+    var y = medalCenterY + medalRadius + 58f
+    if (data.companyName.isNotBlank() || !data.address.isNullOrBlank() || !data.phone.isNullOrBlank() || !data.website.isNullOrBlank()) {
+        if (data.companyName.isNotBlank()) {
+            val companyPaint = paint(Color.parseColor("#4B5563"), 11f, poppinsSemibold, Paint.Align.CENTER).apply { applyLetterSpacing(this, 0.1f) }
+            canvas.drawText(data.companyName.uppercase(), centerX, y, companyPaint)
+            y += 14f
+        }
+        if (!data.address.isNullOrBlank()) {
+            val addressPaint = paint(Color.parseColor("#9CA3AF"), 9f, poppinsRegular, Paint.Align.CENTER)
+            y = canvas.drawCenteredWrapped(data.address, centerX, y, width - 320f, addressPaint, 11f)
+        }
+        val contact = listOfNotNull(
+            data.phone?.takeIf { it.isNotBlank() }?.let { "Ph: $it" },
+            data.website?.takeIf { it.isNotBlank() }
+        ).joinToString("   •   ")
+        if (contact.isNotBlank()) {
+            val contactPaint = paint(Color.parseColor("#9CA3AF"), 8.5f, poppinsRegular, Paint.Align.CENTER)
+            canvas.drawText(contact, centerX, y, contactPaint)
+            y += 12f
+        }
+        y += 20f
+    } else {
+        y += 2f
+    }
 
     val titlePaint = paint(Color.parseColor("#1F2937"), 32f, poppinsExtraBold, Paint.Align.CENTER)
     val bodyPaint = paint(Color.parseColor("#4B5563"), 12.5f, poppinsRegular, Paint.Align.CENTER)
@@ -734,21 +863,18 @@ fun drawCertificateGeometric(
     val poppinsSemibold = typefaceOf(context, R.font.poppins_semibold)
     val poppinsRegular = typefaceOf(context, R.font.poppins_regular)
 
-    var y = 70f
-    if (logoBitmap != null) {
-        canvas.drawBitmapInCircle(logoBitmap, leftX + 24f, y + 4f, 24f)
-    } else {
-        canvas.drawInitialBadge(
-            leftX + 24f, y + 4f, 24f,
-            badgeColor = violet,
-            initial = data.companyName.trim().firstOrNull()?.uppercase() ?: "?",
-            textColor = Color.WHITE,
-            tf = poppinsBold
-        )
-    }
-    val companyPaint = paint(Color.parseColor("#374151"), 12f, poppinsSemibold).apply { applyLetterSpacing(this, 0.05f) }
-    canvas.drawText(data.companyName.uppercase(), leftX + 58f, y + 8f, companyPaint)
-    y += 74f
+    var y = canvas.drawCertificateLetterhead(
+        x = leftX,
+        y = 48f,
+        maxWidth = width - leftX - 70f,
+        data = data,
+        logoBitmap = logoBitmap,
+        nameTypeface = poppinsSemibold,
+        nameColor = Color.parseColor("#374151"),
+        subColor = Color.parseColor("#9CA3AF"),
+        dividerColor = Color.parseColor("#E9D5FF")
+    )
+    y = maxOf(y, 100f)
 
     val titlePaint = paint(Color.parseColor("#0F172A"), 32f, poppinsBold)
     val bodyPaint = paint(Color.parseColor("#4B5563"), 13f, poppinsRegular)
@@ -822,16 +948,19 @@ fun drawCertificateDark(
     val garamond = typefaceOf(context, R.font.eb_garamond)
     val garamondItalic = typefaceOf(context, R.font.eb_garamond_italic)
     val centerX = width / 2f
-    var y = 76f
-
-    if (logoBitmap != null) {
-        canvas.drawBitmapInCircle(logoBitmap, centerX, y + 4f, 32f)
-        y += 58f
-    } else {
-        val companyPaint = paint(gold, 12f, garamond, Paint.Align.CENTER).apply { applyLetterSpacing(this, 0.2f) }
-        canvas.drawText(data.companyName.uppercase(), centerX, y, companyPaint)
-        y += 32f
-    }
+    val headerX = innerInset + 18f
+    var y = canvas.drawCertificateLetterhead(
+        x = headerX,
+        y = innerInset + 16f,
+        maxWidth = width - 2f * headerX,
+        data = data,
+        logoBitmap = logoBitmap,
+        nameTypeface = garamond,
+        nameColor = gold,
+        subColor = Color.parseColor("#9C9CA8"),
+        dividerColor = gold
+    )
+    y = maxOf(y, 90f)
 
     val titlePaint = paint(gold, 34f, garamond, Paint.Align.CENTER).apply { applyLetterSpacing(this, 0.03f) }
     val bodyPaint = paint(Color.parseColor("#C7C7CE"), 13f, garamondItalic, Paint.Align.CENTER)

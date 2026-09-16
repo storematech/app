@@ -1,5 +1,11 @@
 package com.quizmaker.android.ui.fulltest
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,7 +47,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Work
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,6 +80,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.quizmaker.android.core.theme.AiAccent
+import com.quizmaker.android.core.theme.AiGradientEnd
+import com.quizmaker.android.core.theme.AiGradientMid
+import com.quizmaker.android.core.theme.AiGradientStart
 import com.quizmaker.android.core.theme.AppBackground
 import com.quizmaker.android.core.theme.BorderGray
 import com.quizmaker.android.core.theme.BrandIndigo
@@ -94,6 +103,7 @@ import com.quizmaker.android.ui.common.GradientButton
 import com.quizmaker.android.ui.common.MathText
 import com.quizmaker.android.ui.common.TrialPaywallSheet
 import com.quizmaker.android.ui.common.elevatedSurface
+import kotlinx.coroutines.delay
 
 /**
  * "Full Test" mode — the AI Quiz screen's second entry point alongside the existing prompt-based
@@ -211,12 +221,12 @@ fun FullTestScreen(
                     )
                     FullTestStep.RESEARCHING -> LoadingStep(
                         title = "Researching ${uiState.examName}",
-                        subtitle = "Looking up the real exam pattern — question count, marks, chapters, and difficulty."
+                        phase = FullTestLoadingPhase.RESEARCHING
                     )
                     FullTestStep.CONFIGURE -> ConfigureStep(uiState, viewModel)
                     FullTestStep.GENERATING -> LoadingStep(
                         title = "Generating your full test",
-                        subtitle = "This can take a minute or two for a large test — please keep this screen open."
+                        phase = FullTestLoadingPhase.GENERATING
                     )
                     FullTestStep.REVIEW -> ReviewStep(uiState, viewModel)
                 }
@@ -257,18 +267,171 @@ private fun AuraBlob(color: Color, modifier: Modifier = Modifier) {
     )
 }
 
+private enum class FullTestLoadingPhase { RESEARCHING, GENERATING }
+
+/** Fake-but-plausible sub-steps for the two waits — neither phase's real progress is observable
+ *  from the client (RESEARCHING is one AI call, GENERATING batches per-chapter server-side with no
+ *  progress callback), so these cycle on a timer rather than tracking anything real. The point
+ *  isn't precision, it's turning a wait that can genuinely run a minute or two (see
+ *  generate-full-test's EXECUTION_BUDGET_MS) into something that visibly keeps moving instead of
+ *  one frozen sentence next to a spinner. */
+private data class FullTestLoadingContent(
+    val statuses: List<String>,
+    val steps: List<String>,
+    val reassurance: String?
+)
+
+private fun loadingContent(phase: FullTestLoadingPhase): FullTestLoadingContent = when (phase) {
+    FullTestLoadingPhase.RESEARCHING -> FullTestLoadingContent(
+        statuses = listOf(
+            "Checking known exam patterns…",
+            "Working out subject weightage…",
+            "Mapping chapter difficulty…",
+            "Finalising the structure…"
+        ),
+        steps = listOf(
+            "Checking cache for this exam",
+            "Researching the real exam pattern",
+            "Building the subject breakdown"
+        ),
+        reassurance = null
+    )
+    FullTestLoadingPhase.GENERATING -> FullTestLoadingContent(
+        statuses = listOf(
+            "Pulling curated questions from the bank…",
+            "Writing questions for each subject…",
+            "Checking answer accuracy…",
+            "Almost there…"
+        ),
+        steps = listOf(
+            "Checking the curated question bank",
+            "Generating the remaining questions",
+            "Assembling your test"
+        ),
+        reassurance = "Feel free to keep this screen open — it'll finish on its own."
+    )
+}
+
 @Composable
-private fun LoadingStep(title: String, subtitle: String) {
+private fun LoadingStep(title: String, phase: FullTestLoadingPhase) {
+    val content = remember(phase) { loadingContent(phase) }
+    var statusIndex by remember(phase) { mutableStateOf(0) }
+    // Cycles one past the last step (all ticked "done") before looping back — a brief "finished"
+    // beat rather than jumping straight from the last active step back to the first.
+    var stepIndex by remember(phase) { mutableStateOf(0) }
+
+    LaunchedEffect(phase) {
+        while (true) {
+            delay(2200)
+            statusIndex = (statusIndex + 1) % content.statuses.size
+        }
+    }
+    LaunchedEffect(phase) {
+        while (true) {
+            delay(3400)
+            stepIndex = (stepIndex + 1) % (content.steps.size + 1)
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        CircularProgressIndicator(color = BrandIndigo)
-        Spacer(Modifier.height(20.dp))
+        BouncingDotsLoader()
+        Spacer(Modifier.height(22.dp))
         Text(title, fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextPrimary, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
-        Text(subtitle, color = TextSecondary, fontSize = 13.sp, textAlign = TextAlign.Center, lineHeight = 18.sp)
+        Spacer(Modifier.height(12.dp))
+        Crossfade(targetState = statusIndex, label = "loadingStatus") { index ->
+            Text(
+                content.statuses[index],
+                color = TextSecondary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
+            )
+        }
+        Spacer(Modifier.height(26.dp))
+        Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            content.steps.forEachIndexed { index, step ->
+                val state = when {
+                    index < stepIndex -> FullTestLoadingStepState.DONE
+                    index == stepIndex -> FullTestLoadingStepState.ACTIVE
+                    else -> FullTestLoadingStepState.PENDING
+                }
+                FullTestLoadingStepRow(text = step, state = state)
+            }
+        }
+        content.reassurance?.let {
+            Spacer(Modifier.height(22.dp))
+            Text(it, color = TextSecondary.copy(alpha = 0.7f), fontSize = 11.sp, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** Three dots bouncing in sequence instead of a plain spinner — same AI-gradient language as the
+ *  AI Quiz tab, just not built around a circle/ring shape. */
+@Composable
+private fun BouncingDotsLoader() {
+    val infinite = rememberInfiniteTransition(label = "bouncingDots")
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom, modifier = Modifier.height(24.dp)) {
+        listOf(0, 150, 300).forEach { delayMs ->
+            val offsetY by infinite.animateFloat(
+                initialValue = 0f,
+                targetValue = 0f,
+                animationSpec = infiniteRepeatable(
+                    animation = keyframes {
+                        durationMillis = 1100
+                        0f at 0
+                        (-14f) at 330
+                        0f at 660
+                        0f at 1100
+                    },
+                    initialStartOffset = StartOffset(delayMs)
+                ),
+                label = "dotOffset"
+            )
+            Box(
+                modifier = Modifier
+                    .size(11.dp)
+                    .offset(y = offsetY.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Brush.linearGradient(listOf(AiGradientStart, AiGradientMid, AiGradientEnd)))
+            )
+        }
+    }
+}
+
+private enum class FullTestLoadingStepState { PENDING, ACTIVE, DONE }
+
+@Composable
+private fun FullTestLoadingStepRow(text: String, state: FullTestLoadingStepState) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(16.dp)
+                .clip(CircleShape)
+                .background(if (state == FullTestLoadingStepState.DONE) StatGreenIcon else Color.Transparent)
+                .border(1.5.dp, if (state == FullTestLoadingStepState.PENDING) BorderGray else AiAccent, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            when (state) {
+                FullTestLoadingStepState.DONE -> Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(10.dp))
+                FullTestLoadingStepState.ACTIVE -> Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(AiAccent))
+                FullTestLoadingStepState.PENDING -> {}
+            }
+        }
+        Spacer(Modifier.width(9.dp))
+        Text(
+            text,
+            fontSize = 11.5.sp,
+            fontWeight = if (state == FullTestLoadingStepState.ACTIVE) FontWeight.Bold else FontWeight.Medium,
+            color = when (state) {
+                FullTestLoadingStepState.PENDING -> TextSecondary.copy(alpha = 0.5f)
+                FullTestLoadingStepState.ACTIVE -> AiAccent
+                FullTestLoadingStepState.DONE -> TextPrimary
+            }
+        )
     }
 }
 

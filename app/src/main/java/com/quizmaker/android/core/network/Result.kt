@@ -83,25 +83,53 @@ suspend fun <T> safeCall(notifyOnError: Boolean = true, block: suspend () -> T):
 @Serializable
 private data class EdgeFunctionErrorBody(val success: Boolean = true, val error: String? = null)
 
+/** PostgREST's OWN native error shape — completely different from our Edge Functions' `{success,
+ *  error}` convention above. Every DIRECT table call (`supabase.from("quizzes").insert(...)`, etc.
+ *  — as opposed to `supabase.functions.invoke(...)`) that gets rejected server-side (an RLS policy,
+ *  a check constraint, a bad column value) returns this shape instead, and `.message` here is the
+ *  one human-readable, body-only field in it — same safety story as `.error` above, never leaks
+ *  request/header details. */
+@Serializable
+private data class PostgrestErrorBody(val message: String? = null)
+
 private val edgeFunctionErrorJson = Json { ignoreUnknownKeys = true }
 
 /**
  * [RestException.error] is the failed response's raw BODY text only — never its `.message`, which
  * the SDK builds by appending the full request URL and every header (including the Authorization/
- * apikey bearer token — this leaked once, in a raw AI-generation error) for debugging. Every one of
- * our own Edge Functions replies with the same `{"success": false, "error": "..."}` shape on
- * failure (see generate-quiz-ai, verify-razorpay-payment, etc.), so this just reads that one
- * already-user-facing field back out — nothing about the request itself is ever exposed. Returns
- * null (falls back to the generic message) for any body that isn't that exact shape, e.g. an
+ * apikey bearer token — this leaked once, in a raw AI-generation error) for debugging.
+ *
+ * Two possible body shapes, tried in order:
+ *  1. Our own Edge Functions' `{"success": false, "error": "..."}` (generate-quiz-ai,
+ *     verify-razorpay-payment, etc.).
+ *  2. PostgREST's native `{"message": "...", "code": "...", ...}`, returned by every DIRECT
+ *     `supabase.from(...)` table call instead — kotlinx.serialization's `ignoreUnknownKeys` means
+ *     decoding shape 1 against a PostgREST body SILENTLY SUCCEEDS with both fields at their
+ *     defaults (success=true, error=null) rather than failing, since neither key exists in a
+ *     PostgREST body — so without also trying shape 2, `.takeIf { !it.success }` always discards
+ *     a genuine PostgREST failure (an RLS denial, a constraint violation, anything) and every such
+ *     error silently collapsed into the generic fallback with the real cause thrown away. This was
+ *     never actually specific to Edge Functions; it was written for them first and just never
+ *     extended when direct table calls started going through the same safeCall path.
+ *
+ * Returns null (falls back to the generic message) only when NEITHER shape matches at all, e.g. an
  * upstream 502/504 HTML error page.
  */
-private fun RestException.edgeFunctionMessage(): String? =
-    runCatching { edgeFunctionErrorJson.decodeFromString<EdgeFunctionErrorBody>(error) }
+private fun RestException.edgeFunctionMessage(): String? {
+    val edgeFunctionError = runCatching { edgeFunctionErrorJson.decodeFromString<EdgeFunctionErrorBody>(error) }
         .getOrNull()
         ?.takeIf { !it.success }
         ?.error
         ?.trim()
         ?.takeIf { it.isNotBlank() }
+    if (edgeFunctionError != null) return edgeFunctionError
+
+    return runCatching { edgeFunctionErrorJson.decodeFromString<PostgrestErrorBody>(error) }
+        .getOrNull()
+        ?.message
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+}
 
 /**
  * Our own repositories only ever throw IllegalStateException/IllegalArgumentException, via

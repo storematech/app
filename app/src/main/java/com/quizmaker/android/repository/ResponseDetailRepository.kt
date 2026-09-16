@@ -36,12 +36,15 @@ class ResponseDetailRepository @Inject constructor(
             .decodeList<QuizAnswerDetailDto>()
 
         val questionIds = details.mapNotNull { it.questionId }
-        val maxPointsByQuestion: Map<String, Int> = if (questionIds.isEmpty()) emptyMap() else {
+        // Chunked — a Full Test response can carry 75-250 answers, and a single isIn("id", ...)
+        // embeds the whole list in this request's URL query string (PostgREST filters are GET
+        // params), which breaks past the ~8KB query-string limit most proxies in front of
+        // Postgrest enforce (see QuizRepository.sumQuestionPoints's KDoc for the full story).
+        val maxPointsByQuestion: Map<String, Int> = questionIds.chunked(40).flatMap { chunk ->
             supabase.from("questions")
-                .select { filter { isIn("id", questionIds) } }
+                .select { filter { isIn("id", chunk) } }
                 .decodeList<QuestionDto>()
-                .associate { it.id to (it.points ?: 1.0).roundToInt() }
-        }
+        }.associate { it.id to (it.points ?: 1.0).roundToInt() }
 
         val answers = details.map { d ->
             val maxPoints = d.questionId?.let { maxPointsByQuestion[it] } ?: 1

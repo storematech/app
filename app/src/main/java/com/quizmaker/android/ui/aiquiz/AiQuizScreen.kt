@@ -12,7 +12,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,20 +86,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -130,7 +130,7 @@ import com.quizmaker.android.util.AiAttachmentUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -153,17 +153,15 @@ fun AiQuizScreen(
     var showCameraRationale by remember { mutableStateOf(false) }
     var showTemplatesExplorer by remember { mutableStateOf(false) }
 
-    // Full Test's entry transition: a colorful circle expands from wherever the "Full Test" tab
-    // sits, covering the whole screen, before the actual navigation fires underneath it — see
-    // QuickFullTestTabs/rootSize below. revealOrigin is null (no overlay at all) until the user
-    // actually taps it.
-    var revealOrigin by remember { mutableStateOf<Offset?>(null) }
-    val revealRadius = remember { Animatable(0f) }
-    var rootSize by remember { mutableStateOf(IntSize.Zero) }
-    // Coordinates of this screen's own overlay Box, captured so the tab's tap position can be
-    // converted into ITS coordinate space via localPositionOf — the only way to get an exact
-    // relative position regardless of whatever padding/scroll/insets sit between the two.
-    var screenCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // Full Test's entry transition: tapping the tab scales/dims this whole screen back while a
+    // colorful gradient wave and a plain panel rise up from the bottom to cover it — the wave
+    // rises faster than the panel so it's briefly visible leading the panel's edge, and the panel
+    // itself carries a soft glowing rim of the same gradient the whole way up. The real navigation
+    // only fires once fully covered, so the screen swap underneath is invisible. riseTriggered is
+    // false (no overlay at all) until the user actually taps it.
+    var riseTriggered by remember { mutableStateOf(false) }
+    val riseProgress = remember { Animatable(0f) }
+    var rootHeightPx by remember { mutableStateOf(0) }
 
     fun clearAttachments() {
         selectedPdfUri = null
@@ -299,12 +297,21 @@ fun AiQuizScreen(
     // manually paint behind the status bar, so without this the title rendered right against it
     // with no clearance.
     Box(
-        modifier = Modifier.fillMaxSize().onGloballyPositioned {
-            rootSize = it.size
-            screenCoordinates = it
-        }
+        modifier = Modifier.fillMaxSize().onGloballyPositioned { rootHeightPx = it.size.height }
     ) {
-    Scaffold(containerColor = AppBackground, contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Top)) { padding ->
+    Scaffold(
+        containerColor = AppBackground,
+        contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Top),
+        modifier = Modifier.graphicsLayer {
+            // Settles back slightly (never more than 8%) and drifts up a touch as the rise
+            // progresses — a static screen sitting directly behind the rising panel read as
+            // inert; this keeps it feeling like part of the same motion.
+            val settle = 1f - (riseProgress.value * 0.08f)
+            scaleX = settle
+            scaleY = settle
+            translationY = -10.dp.toPx() * riseProgress.value
+        }
+    ) { padding ->
             // BoxWithConstraints so the scrollable column below can be told the viewport's actual
             // height — that's what lets Arrangement.Center genuinely center the title+composer as
             // one block when their content is shorter than the screen, while still scrolling
@@ -328,16 +335,11 @@ fun AiQuizScreen(
             // into an entirely different multi-step feature would be an odd detour mid-flow.
             if (!viewModel.showModeStrip) {
                 QuickFullTestTabs(
-                    onFullTestTap = { tabCoordinates, localCenter ->
-                        val screen = screenCoordinates
-                        revealOrigin = screen?.localPositionOf(tabCoordinates, localCenter) ?: localCenter
+                    onFullTestTap = {
+                        riseTriggered = true
                         scope.launch {
-                            revealRadius.snapTo(0f)
-                            val maxRadius = hypot(rootSize.width.toFloat(), rootSize.height.toFloat())
-                            // "Super speedy" per the ask — fast enough to feel closer to a snap
-                            // than a leisurely animation, still long enough to actually read as a
-                            // deliberate reveal rather than a flicker.
-                            revealRadius.animateTo(maxRadius, animationSpec = tween(80, easing = FastOutSlowInEasing))
+                            riseProgress.snapTo(0f)
+                            riseProgress.animateTo(1f, animationSpec = tween(560, easing = FastOutSlowInEasing))
                             onOpenFullTest()
                         }
                     }
@@ -506,19 +508,50 @@ fun AiQuizScreen(
             }
     }
 
-        // Circular reveal overlay — only present once a tap has actually set an origin, and
-        // removed (rememberInfiniteTransition-free, plain Animatable) once this whole screen is
-        // disposed by the navigation it triggers below.
-        revealOrigin?.let { origin ->
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF4C8DF6), Color(0xFF9C6ADE), Color(0xFFF76CA6), Color(0xFFFDB750)),
-                        center = origin,
-                        radius = revealRadius.value.coerceAtLeast(1f)
-                    ),
-                    radius = revealRadius.value,
-                    center = origin
+        // Rise-up overlay — only present once a tap has set riseTriggered, and removed once this
+        // whole screen is disposed by the navigation it triggers above.
+        if (riseTriggered) {
+            // Dim scrim behind the rising panel, deepening as it climbs — pairs with the Scaffold's
+            // own scale/drift above so the outgoing screen reads as settling back, not just static.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = riseProgress.value * 0.28f))
+            )
+
+            // Colorful wave — reaches full height at 0.72x of the panel's own progress, so for a
+            // stretch of the animation it's visibly ahead of (and peeking above) the plain panel
+            // rising behind it, before that panel catches up and covers it.
+            val waveProgress = (riseProgress.value / 0.72f).coerceAtMost(1f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .offset { IntOffset(0, ((1f - waveProgress) * rootHeightPx).roundToInt()) }
+                    .background(
+                        Brush.linearGradient(listOf(Color(0xFF4C8DF6), Color(0xFF9C6ADE), Color(0xFFF76CA6), Color(0xFFFDB750)))
+                    )
+            )
+
+            // The actual cover panel, with a soft glowing rim of the same gradient riding its top
+            // edge for the whole rise — keeps a thread of color visible even once the wave above
+            // is fully covered, instead of the rise turning plain white partway through.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .offset { IntOffset(0, ((1f - riseProgress.value) * rootHeightPx).roundToInt()) }
+            ) {
+                Box(modifier = Modifier.fillMaxSize().background(AppBackground))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(26.dp)
+                        .align(Alignment.TopCenter)
+                        .offset(y = (-13).dp)
+                        .blur(11.dp)
+                        .alpha(riseProgress.value)
+                        .background(
+                            Brush.horizontalGradient(listOf(Color(0xFF4C8DF6), Color(0xFF9C6ADE), Color(0xFFF76CA6), Color(0xFFFDB750)))
+                        )
                 )
             }
         }
@@ -781,14 +814,10 @@ private fun TemplateChip(template: AiPromptTemplate, onClick: () -> Unit) {
 
 /** Top-of-screen "Quick | Full Test · PRO" switcher. Both tabs sit neutral at rest — this screen
  *  IS Quick, so neither tab should look "selected" all the time. Tapping Full Test doesn't
- *  navigate directly: it reports its own [LayoutCoordinates] plus its local center via
- *  [onFullTestTap], letting the caller (AiQuizScreen) convert that into an exact position via
- *  localPositionOf for a full-screen circular reveal — the actual navigation happens once that
- *  animation finishes, not on this tap itself. */
+ *  navigate directly: [onFullTestTap] just kicks off the caller's (AiQuizScreen) rise-up
+ *  transition — the actual navigation happens once that animation finishes, not on this tap. */
 @Composable
-private fun QuickFullTestTabs(onFullTestTap: (tabCoordinates: LayoutCoordinates, localCenter: Offset) -> Unit) {
-    var fullTestCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-
+private fun QuickFullTestTabs(onFullTestTap: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -814,13 +843,7 @@ private fun QuickFullTestTabs(onFullTestTap: (tabCoordinates: LayoutCoordinates,
                 .weight(1f)
                 .clip(RoundedCornerShape(50))
                 .background(AppBackground)
-                .onGloballyPositioned { fullTestCoordinates = it }
-                .clickable {
-                    fullTestCoordinates?.let { coordinates ->
-                        val localCenter = Offset(coordinates.size.width / 2f, coordinates.size.height / 2f)
-                        onFullTestTap(coordinates, localCenter)
-                    }
-                }
+                .clickable(onClick = onFullTestTap)
                 .padding(vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {

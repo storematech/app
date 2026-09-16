@@ -6,6 +6,7 @@ import com.quizmaker.android.core.network.AppResult
 import com.quizmaker.android.data.remote.dto.CertificateDesignDto
 import com.quizmaker.android.repository.AuthRepository
 import com.quizmaker.android.repository.CertificateRepository
+import com.quizmaker.android.util.PdfBrandingProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +17,9 @@ import javax.inject.Inject
 data class CertificateDesignerUiState(
     val isLoading: Boolean = true,
     val title: String = "Certificate of Achievement",
-    val bodyText: String = "This certificate is proudly presented for outstanding performance and dedication.",
+    val bodyText: String = "This certificate is proudly presented for outstanding performance and dedication. " +
+        "Your hard work, consistency, and commitment to excellence have not gone unnoticed. " +
+        "May this achievement inspire you to keep striving for even greater success.",
     val companyName: String = "",
     val signerName: String = "",
     val signerRole: String = "",
@@ -26,6 +29,14 @@ data class CertificateDesignerUiState(
     val template: String = "traditional",
     /** Local-only — never persisted. Lets the designer preview a real name without a saved design row ever carrying one. */
     val previewRecipientName: String = "Daniel Gallego",
+    // Read-only here, sourced from the account's own report letterhead (PdfBrandingProvider) —
+    // the same address/phone/website every PDF report already shows. Certificates now show it
+    // too (see CertificateDrawing.kt's drawCertificateLetterhead) rather than duplicating a
+    // second, certificate-specific set of fields the user would have to fill in twice. Edit it
+    // via Settings > Report Design, same place reports' own letterhead comes from.
+    val businessAddress: String? = null,
+    val businessPhone: String? = null,
+    val businessWebsite: String? = null,
     val isSaving: Boolean = false,
     val isUploadingLogo: Boolean = false,
     val isUploadingSignature: Boolean = false,
@@ -36,7 +47,8 @@ data class CertificateDesignerUiState(
 @HiltViewModel
 class CertificateDesignerViewModel @Inject constructor(
     private val authRepository: AuthRepository,
-    private val certificateRepository: CertificateRepository
+    private val certificateRepository: CertificateRepository,
+    private val pdfBrandingProvider: PdfBrandingProvider
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CertificateDesignerUiState())
@@ -70,6 +82,16 @@ class CertificateDesignerViewModel @Inject constructor(
                     }
                     is AppResult.Error -> _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = result.message)
                 }
+            }
+            viewModelScope.launch {
+                // Never throws — PdfBrandingProvider.get() already fails open to PdfBranding.NONE,
+                // so an account with nothing set just shows no address/phone, same as reports.
+                val branding = pdfBrandingProvider.get()
+                _uiState.value = _uiState.value.copy(
+                    businessAddress = branding.address,
+                    businessPhone = branding.letterheadPhone,
+                    businessWebsite = branding.website
+                )
             }
         }
     }

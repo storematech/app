@@ -26,3 +26,4 @@ create policy "Owners can read their own omr sheets" on public.omr_sheets
 
 create policy "Owners can insert their own omr sheets" on public.omr_sheets
   for insert with check (created_by = auth.uid());
+

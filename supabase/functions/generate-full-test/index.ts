@@ -256,6 +256,12 @@ async function callWithFallback(
   keys: ProviderKeys,
   prompt: string,
   maxOutputTokens: number,
+  // Optional: the "generate" phase's fan-out passes its EXECUTION_BUDGET_MS deadline here so a
+  // batch that's already burned through its earlier providers stops walking the rest of the chain
+  // once time's basically up, rather than always attempting a full fresh worst-case timeout on
+  // whatever's left (see generateChapter's KDoc for why that matters). "research" is a single
+  // call with no fan-out to protect against, so it just leaves this at the default (no deadline).
+  deadline: number = Infinity,
 ): Promise<string> {
   const attempts: Array<() => Promise<string>> = [];
 
@@ -277,7 +283,14 @@ async function callWithFallback(
   }
 
   let lastError: unknown = null;
-  for (const attempt of attempts) {
+  for (const [index, attempt] of attempts.entries()) {
+    // Always let the first attempt go regardless of the deadline — it hasn't spent any time yet.
+    // Only a RETRY onto the next provider after an earlier one already failed gets skipped once
+    // we're out of budget, since that next attempt could itself take up to its own full timeout.
+    if (index > 0 && Date.now() > deadline) {
+      console.error("Full-test provider fallback stopped early at the execution deadline — skipping remaining providers for this batch.");
+      break;
+    }
     try {
       return await attempt();
     } catch (err) {
@@ -598,13 +611,24 @@ function parseBatchQuestions(rawText: string): Array<Omit<GeneratedQuestion, "su
  *  The curated exam_question_bank is checked FIRST (see fetchBankQuestions) — any questions it
  *  can supply for this chapter/format cost no AI call at all. Only the shortfall the bank can't
  *  cover falls through to the AI batch loop below, with the easy/medium/hard split scaled down
- *  proportionally to match how much of the chapter is still needed. */
+ *  proportionally to match how much of the chapter is still needed.
+ *
+ *  [deadline] bounds the batch loop itself, not just which chapters runGenerate starts (see its
+ *  own deadline check) — a chapter needing >MAX_QUESTIONS_PER_BATCH questions runs its batches
+ *  strictly sequentially, and each one can take up to ~110s worst-case (every provider timing out
+ *  in turn). Two such batches back-to-back already approaches the ~150s wall-clock point Supabase
+ *  hard-kills this function at with no response body at all — which the client can't tell apart
+ *  from a real "every provider failed" 502, since both surface as the same generic message. Once
+ *  the deadline has passed, stop starting new batches and just return whatever this chapter
+ *  already has, so a single slow chapter can never sink questions every other chapter already
+ *  generated. */
 async function generateChapter(
   examName: string,
   chapter: ChapterConfig,
   formats: string[],
   keys: ProviderKeys,
   admin: ReturnType<typeof createClient>,
+  deadline: number,
 ): Promise<{ questions: GeneratedQuestion[]; fullyFailed: boolean }> {
   // A chapter configured with 0 questions (e.g. the user zeroed it out in the config step) isn't
   // a failure — just nothing to generate.
@@ -628,6 +652,10 @@ async function generateChapter(
   let remainingMedium = Math.max(0, remaining - remainingEasy - remainingHard);
 
   while (remaining > 0) {
+    if (Date.now() > deadline) {
+      console.error(`Chapter "${chapter.chapter}" stopped early at the execution deadline with ${remaining} questions still unrequested (${results.length} already collected).`);
+      break;
+    }
     const batchCount = Math.min(MAX_QUESTIONS_PER_BATCH, remaining);
     // Proportionally slice this batch's difficulty mix off the chapter's remaining totals.
     const batchEasy = Math.min(remainingEasy, Math.round((remainingEasy / remaining) * batchCount));
@@ -643,6 +671,7 @@ async function generateChapter(
         // unparseable JSON body from Groq), silently dropping the whole batch even though the
         // model would have produced a valid answer given enough room.
         2048 + batchCount * 220,
+        deadline,
       );
       const batchQuestions = parseBatchQuestions(raw);
       for (const q of batchQuestions) {
@@ -674,17 +703,32 @@ async function generateChapter(
 // respected while cutting total wall time roughly proportional to CHAPTER_CONCURRENCY.
 const CHAPTER_CONCURRENCY = 4;
 
+// Workers start this far apart from each other. Without it, all CHAPTER_CONCURRENCY workers begin
+// their first chapter in the same instant, and since every chapter tries the SAME provider first
+// (Cerebras — see callWithFallback's ordering), that's a burst of simultaneous requests hitting one
+// provider at once. A per-minute rate limit tolerates that fine, but several providers also cap
+// concurrent in-flight requests separately from their per-minute cap, and reject a burst almost
+// immediately — which looks identical, from the outside, to "every provider is down": every chapter
+// fails within a couple seconds, even though a single request made alone (e.g. Quick Test's
+// generate-quiz-ai, which never bursts) works completely fine. Staggering the first request only —
+// subsequent chapters within a worker naturally desync once they're running — costs at most
+// (CHAPTER_CONCURRENCY - 1) * STAGGER_MS of wall time, trivial next to EXECUTION_BUDGET_MS.
+const WORKER_STAGGER_MS = 400;
+
 async function mapWithConcurrency<T, R>(items: T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
   let nextIndex = 0;
-  async function worker() {
+  async function worker(workerIndex: number) {
+    if (workerIndex > 0) {
+      await new Promise((resolve) => setTimeout(resolve, workerIndex * WORKER_STAGGER_MS));
+    }
     while (true) {
       const current = nextIndex++;
       if (current >= items.length) return;
       results[current] = await fn(items[current]);
     }
   }
-  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, (_, i) => worker(i)));
   return results;
 }
 
@@ -713,7 +757,7 @@ async function runGenerate(
     if (Date.now() > deadline) {
       return Promise.resolve({ questions: [], fullyFailed: true });
     }
-    return generateChapter(examName, chapter, formats, keys, admin);
+    return generateChapter(examName, chapter, formats, keys, admin, deadline);
   });
 
   config.chapters.forEach((chapter, i) => {

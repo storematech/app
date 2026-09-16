@@ -46,25 +46,32 @@ class LeaderboardRepository @Inject constructor(
             )
         }
 
-        val earnedByResponse: Map<String, Int> = supabase.from("quiz_answer_details")
-            .select { filter { isIn("response_id", responses.map { it.id }) } }
-            .decodeList<QuizAnswerDetailDto>()
+        // Chunked — a popular quiz's completed-response count can run into the hundreds, and a
+        // single isIn("response_id", ...) embeds the whole list in this request's URL query string
+        // (PostgREST filters are GET params, not a POST body), which breaks past the ~8KB-ish
+        // query-string limit most proxies in front of Postgrest enforce (see
+        // QuizRepository.sumQuestionPoints's KDoc for the full story on this bug class).
+        val earnedByResponse: Map<String, Int> = responses.map { it.id }.chunked(40).flatMap { chunk ->
+            supabase.from("quiz_answer_details")
+                .select { filter { isIn("response_id", chunk) } }
+                .decodeList<QuizAnswerDetailDto>()
+        }
             .groupBy { it.responseId }
             // Floors at 0 to stay consistent with quiz_responses.score, which QuizTakingRepository
             // already floors at the total level — a negative leaderboard total would be confusing.
             .mapValues { (_, details) -> details.sumOf { it.pointsEarned ?: 0.0 }.roundToInt().coerceAtLeast(0) }
 
         val validEmails = responses.map { it.userEmail }.filter(::isValidEmail)
-        val timeTakenByEmail: Map<String, Int> = if (validEmails.isEmpty()) emptyMap() else {
+        val timeTakenByEmail: Map<String, Int> = validEmails.chunked(40).flatMap { chunk ->
             supabase.from("quiz_attempts")
                 .select {
-                    filter { eq("quiz_id", quizId); isIn("student_email", validEmails) }
+                    filter { eq("quiz_id", quizId); isIn("student_email", chunk) }
                 }
                 .decodeList<QuizAttemptDto>()
-                .mapNotNull { attempt -> attempt.studentEmail?.let { it to attempt.timeTaken } }
-                .filter { it.second != null }
-                .associate { it.first to it.second!! }
         }
+            .mapNotNull { attempt -> attempt.studentEmail?.let { it to attempt.timeTaken } }
+            .filter { it.second != null }
+            .associate { it.first to it.second!! }
 
         data class Attempt(val response: QuizResponseDto, val earnedPoints: Int)
 

@@ -3,6 +3,9 @@ package com.quizmaker.android.ui.appintro
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -28,7 +32,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Icon
@@ -69,12 +77,12 @@ import com.quizmaker.android.core.theme.StatAmberBg
 import com.quizmaker.android.core.theme.StatAmberIcon
 import com.quizmaker.android.core.theme.StatPurpleBg
 import com.quizmaker.android.core.theme.StatPurpleIcon
+import com.quizmaker.android.core.theme.StatRoseIcon
 import com.quizmaker.android.core.theme.StatTealBg
 import com.quizmaker.android.core.theme.StatTealIcon
 import com.quizmaker.android.core.theme.TextPrimary
 import com.quizmaker.android.core.theme.TextSecondary
 import com.quizmaker.android.ui.common.GradientButton
-import com.quizmaker.android.ui.common.OnboardingStepIndicator
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -83,8 +91,13 @@ private data class AppIntroSlide(
     val icon: ImageVector,
     val accent: Color,
     val accentBg: Color,
+    // Second hue for this slide's own background wash — see AppIntroAuraBackground's KDoc for why
+    // every slide gets its own two-tone composition instead of one blob recolored four times.
+    val secondaryAccent: Color,
     val title: String,
-    val description: String
+    val description: String,
+    val statIcon: ImageVector,
+    val statText: String
 )
 
 // Not a top-level val: accentBg/BrandIndigoLight below are theme-aware `@Composable get()` tokens
@@ -96,29 +109,41 @@ private fun appIntroSlides(): List<AppIntroSlide> = listOf(
         icon = Icons.Default.QrCodeScanner,
         accent = StatPurpleIcon,
         accentBg = StatPurpleBg,
+        secondaryAccent = AiGradientEnd,
         title = "Scan any paper, create a quiz",
-        description = "Snap a photo of any paper or worksheet with Scanner, and turn it into a ready-to-share quiz in seconds."
+        description = "Snap a photo of any paper or worksheet with Scanner, and turn it into a ready-to-share quiz in seconds.",
+        statIcon = Icons.Default.Bolt,
+        statText = "Ready in seconds"
     ),
     AppIntroSlide(
         icon = Icons.AutoMirrored.Filled.MenuBook,
         accent = BrandIndigo,
         accentBg = BrandIndigoLight,
+        secondaryAccent = StatPurpleIcon,
         title = "Lakhs of questions, ready to go",
-        description = "Full Test comes pre-loaded with lakhs of curated questions across every major exam — pick one and start."
+        description = "Full Test comes pre-loaded with lakhs of curated questions across every major exam — pick one and start.",
+        statIcon = Icons.Default.AutoStories,
+        statText = "5,00,000+ questions"
     ),
     AppIntroSlide(
         icon = Icons.Default.Description,
         accent = StatAmberIcon,
         accentBg = StatAmberBg,
+        secondaryAccent = StatRoseIcon,
         title = "More than just quizzes",
-        description = "Generate a printable, offline exam question paper for any topic — ready to hand out on paper."
+        description = "Generate a printable, offline exam question paper for any topic — ready to hand out on paper.",
+        statIcon = Icons.Default.Print,
+        statText = "Print-ready papers"
     ),
     AppIntroSlide(
         icon = Icons.Default.School,
         accent = StatTealIcon,
         accentBg = StatTealBg,
+        secondaryAccent = BrandIndigo,
         title = "Classes, feedback & onboarding",
-        description = "Group learners into classes, collect feedback, and run onboarding forms — all in one place."
+        description = "Group learners into classes, collect feedback, and run onboarding forms — all in one place.",
+        statIcon = Icons.Default.Groups,
+        statText = "All in one place"
     )
 )
 
@@ -244,6 +269,43 @@ private fun WelcomeAuraBlob(color: Color, modifier: Modifier = Modifier) {
     )
 }
 
+/** Two diagonal blurred blobs instead of one centered glow — each slide gets its own two-tone
+ *  composition (its [AppIntroSlide.accent] + [AppIntroSlide.secondaryAccent]) rather than a single
+ *  hue recolored four times, so the carousel actually feels different from slide to slide instead
+ *  of the same wash re-tinted. [alternate] flips which corner each blob sits in (even slides:
+ *  primary top-left/secondary bottom-right; odd slides: mirrored) so consecutive slides don't line
+ *  up identically either. */
+@Composable
+private fun AppIntroAuraBackground(primary: Color, secondary: Color, alternate: Boolean) {
+    val primaryAlignment = if (alternate) Alignment.TopEnd else Alignment.TopStart
+    val secondaryAlignment = if (alternate) Alignment.BottomStart else Alignment.BottomEnd
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .align(primaryAlignment)
+                .size(320.dp)
+                .offset(x = if (alternate) 90.dp else (-90).dp, y = (-60).dp)
+                .blur(110.dp)
+                .background(
+                    Brush.radialGradient(colors = listOf(primary.copy(alpha = 0.30f), Color.Transparent)),
+                    shape = CircleShape
+                )
+        )
+        Box(
+            modifier = Modifier
+                .align(secondaryAlignment)
+                .size(300.dp)
+                .offset(x = if (alternate) (-90).dp else 90.dp, y = 60.dp)
+                .blur(110.dp)
+                .background(
+                    Brush.radialGradient(colors = listOf(secondary.copy(alpha = 0.22f), Color.Transparent)),
+                    shape = CircleShape
+                )
+        )
+    }
+}
+
 @Composable
 private fun AppIntroSlides(
     onFinished: () -> Unit,
@@ -258,24 +320,26 @@ private fun AppIntroSlides(
         onFinished()
     }
 
-    // Ties the whole screen to the current slide's color — the glow wash below and the step dots
-    // both cross-fade to it as you swipe, so the carousel doesn't feel like a flat white form.
+    // Ties the whole screen to the current slide's colors — the aura wash below and the step
+    // indicator both cross-fade to them as you swipe, so the carousel doesn't feel like a flat
+    // white form.
+    val currentPageClamped = pagerState.currentPage.coerceIn(slides.indices)
     val currentAccent by animateColorAsState(
-        targetValue = slides[pagerState.currentPage.coerceIn(slides.indices)].accent,
+        targetValue = slides[currentPageClamped].accent,
         animationSpec = tween(450),
         label = "introAccent"
     )
+    val currentSecondaryAccent by animateColorAsState(
+        targetValue = slides[currentPageClamped].secondaryAccent,
+        animationSpec = tween(450),
+        label = "introSecondaryAccent"
+    )
 
     Box(modifier = Modifier.fillMaxSize().background(AppBackground)) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(420.dp)
-                .align(Alignment.TopCenter)
-                .blur(120.dp)
-                .background(
-                    Brush.radialGradient(colors = listOf(currentAccent.copy(alpha = 0.24f), Color.Transparent))
-                )
+        AppIntroAuraBackground(
+            primary = currentAccent,
+            secondary = currentSecondaryAccent,
+            alternate = currentPageClamped % 2 == 1
         )
 
         Column(
@@ -298,11 +362,11 @@ private fun AppIntroSlides(
 
             HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                 val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-                AppIntroSlideContent(slides[page], pageOffset)
+                AppIntroSlideContent(slides[page], pageOffset, isActive = pageOffset == 0f)
             }
 
-            OnboardingStepIndicator(
-                currentStep = pagerState.currentPage + 1,
+            AppIntroWormIndicator(
+                currentStep = pagerState.currentPage,
                 totalSteps = slides.size,
                 activeColor = currentAccent,
                 inactiveColor = TextSecondary.copy(alpha = 0.22f),
@@ -327,13 +391,57 @@ private fun AppIntroSlides(
     }
 }
 
-/** [pageOffset] is 0 for the fully-centered page, ±1 for a fully-adjacent one — drives a subtle
- *  scale/fade so the carousel has depth as you drag between slides instead of a hard cut. */
+/** "Worm" step indicator — the current step stretches into a pill instead of every dot staying a
+ *  plain circle (the pattern Duolingo/Headspace-style onboarding uses), so it reads as "you are
+ *  here" rather than a generic progress-fill bar. Local to this carousel rather than a change to
+ *  the shared OnboardingStepIndicator, which three other linear (non-swipeable) onboarding screens
+ *  also use and which shouldn't change shape just because this screen wants a different feel. */
 @Composable
-private fun AppIntroSlideContent(slide: AppIntroSlide, pageOffset: Float) {
+private fun AppIntroWormIndicator(
+    currentStep: Int,
+    totalSteps: Int,
+    activeColor: Color,
+    inactiveColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(totalSteps) { index ->
+            val isActive = index == currentStep
+            val width by animateDpAsState(targetValue = if (isActive) 22.dp else 7.dp, label = "wormWidth")
+            Box(
+                modifier = Modifier
+                    .height(7.dp)
+                    .width(width)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (isActive) activeColor else inactiveColor)
+            )
+        }
+    }
+}
+
+/** [pageOffset] is 0 for the fully-centered page, ±1 for a fully-adjacent one — drives a subtle
+ *  scale/fade so the carousel has depth as you drag between slides instead of a hard cut.
+ *  [isActive] (true only once [pageOffset] has settled at exactly 0) separately drives the icon
+ *  tile's own pop-in — replayed every time THIS slide becomes the current one, not just once on
+ *  first composition, so swiping back to an earlier slide feels alive again too. */
+@Composable
+private fun AppIntroSlideContent(slide: AppIntroSlide, pageOffset: Float, isActive: Boolean) {
     val focus = 1f - pageOffset.absoluteValue.coerceIn(0f, 1f)
     val scale = lerp(0.88f, 1f, focus)
     val fade = lerp(0.4f, 1f, focus)
+
+    val iconScale = remember(slide.title) { Animatable(0.55f) }
+    val iconRotation = remember(slide.title) { Animatable(-8f) }
+    LaunchedEffect(isActive) {
+        if (isActive) {
+            iconScale.snapTo(0.55f)
+            iconRotation.snapTo(-8f)
+            coroutineScope {
+                launch { iconScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)) }
+                launch { iconRotation.animateTo(0f, tween(550, easing = FastOutSlowInEasing)) }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -358,6 +466,7 @@ private fun AppIntroSlideContent(slide: AppIntroSlide, pageOffset: Float) {
             Box(
                 modifier = Modifier
                     .size(112.dp)
+                    .graphicsLayer(scaleX = iconScale.value, scaleY = iconScale.value, rotationZ = iconRotation.value)
                     .clip(RoundedCornerShape(32.dp))
                     .background(Brush.linearGradient(colors = listOf(slide.accent.copy(alpha = 0.24f), slide.accentBg)))
                     .border(1.dp, slide.accent.copy(alpha = 0.3f), RoundedCornerShape(32.dp)),
@@ -384,5 +493,17 @@ private fun AppIntroSlideContent(slide: AppIntroSlide, pageOffset: Float) {
             fontSize = 14.5.sp,
             lineHeight = 21.sp
         )
+        Spacer(Modifier.height(16.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(slide.accentBg)
+                .padding(horizontal = 14.dp, vertical = 7.dp)
+        ) {
+            Icon(slide.statIcon, contentDescription = null, tint = slide.accent, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(slide.statText, color = slide.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }

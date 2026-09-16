@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -227,7 +228,12 @@ fun FilledPill(
     }
 }
 
-/** Outlined pill badge (e.g. tags, difficulty labels). */
+/** Outlined pill badge (e.g. tags, difficulty labels). Capped to one line with an ellipsis — a
+ *  Full Test-generated tag can be a whole chapter name (e.g. "Modern Physics (Atoms, Nuclei, Dual
+ *  Nature of Matter, Semiconductors)"), and without this the pill's own text wrapped across
+ *  several lines instead of the pill just staying compact, ballooning the height of every card
+ *  that showed it. Short tags/labels render exactly as before — the cap only ever bites on long
+ *  ones. */
 @Composable
 fun OutlinedPill(
     text: String,
@@ -237,11 +243,12 @@ fun OutlinedPill(
 ) {
     Box(
         modifier = modifier
+            .widthIn(max = 200.dp)
             .clip(RoundedCornerShape(50))
             .border(1.dp, borderColor, RoundedCornerShape(50))
             .padding(horizontal = 14.dp, vertical = 6.dp)
     ) {
-        Text(text, color = contentColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = contentColor, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

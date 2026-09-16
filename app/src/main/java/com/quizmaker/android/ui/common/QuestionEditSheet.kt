@@ -147,7 +147,7 @@ fun QuestionEditSheet(
             OutlinedTextField(
                 value = draft.text,
                 onValueChange = { text -> onUpdateDraft { it.copy(text = text) } },
-                placeholder = { Text("Type your question here... (supports LaTeX math, e.g. $\\frac{a}{b}$)") },
+                placeholder = { Text("Type question here") },
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().height(120.dp)
             )

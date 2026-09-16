@@ -38,9 +38,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CardMembership
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Construction
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -50,6 +48,7 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -89,7 +88,6 @@ import com.quizmaker.android.core.theme.AppBackground
 import com.quizmaker.android.core.theme.BorderGray
 import com.quizmaker.android.core.theme.BrandIndigo
 import com.quizmaker.android.core.theme.BrandIndigoDark
-import com.quizmaker.android.core.theme.BrandIndigoLight
 import com.quizmaker.android.core.theme.PoppinsFamily
 import com.quizmaker.android.core.theme.StatAmberBg
 import com.quizmaker.android.core.theme.StatAmberIcon
@@ -101,7 +99,6 @@ import com.quizmaker.android.core.theme.StatPurpleBg
 import com.quizmaker.android.core.theme.StatPurpleIcon
 import com.quizmaker.android.core.theme.StatRedBg
 import com.quizmaker.android.core.theme.StatRedIcon
-import com.quizmaker.android.core.theme.StatRoseBg
 import com.quizmaker.android.core.theme.StatRoseIcon
 import com.quizmaker.android.core.theme.StatTealBg
 import com.quizmaker.android.core.theme.StatTealIcon
@@ -149,7 +146,7 @@ fun DashboardScreen(
     onOpenOmrScan: (String) -> Unit,
     onOpenOfflineExamList: () -> Unit,
     onOpenCertificateDesigner: () -> Unit,
-    onOpenImportQuestions: () -> Unit,
+    onOpenLearnerApp: () -> Unit,
     viewModel: DashboardViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -251,32 +248,32 @@ fun DashboardScreen(
                             QuickActionButton(
                                 icon = Icons.Default.QrCodeScanner,
                                 label = "Scanner",
-                                iconBg = StatPurpleBg,
-                                iconTint = StatPurpleIcon,
+                                iconBg = BrandIndigo,
+                                iconTint = Color.White,
                                 onClick = { onScannerTapped() },
                                 modifier = Modifier.weight(1f)
                             )
                             QuickActionButton(
                                 icon = Icons.Default.NoteAdd,
                                 label = "Create Quiz",
-                                iconBg = BrandIndigoLight,
-                                iconTint = BrandIndigo,
+                                iconBg = StatTealIcon,
+                                iconTint = Color.White,
                                 onClick = { viewModel.onCreateQuizClick(onCreateQuiz) },
                                 modifier = Modifier.weight(1f)
                             )
                             QuickActionButton(
-                                icon = Icons.Default.Construction,
+                                icon = Icons.Default.Widgets,
                                 label = "Tools",
-                                iconBg = StatAmberBg,
-                                iconTint = StatAmberIcon,
+                                iconBg = StatAmberIcon,
+                                iconTint = Color.White,
                                 onClick = onOpenTools,
                                 modifier = Modifier.weight(1f)
                             )
                             QuickActionButton(
                                 icon = Icons.Default.School,
                                 label = "Classes",
-                                iconBg = StatTealBg,
-                                iconTint = StatTealIcon,
+                                iconBg = StatRoseIcon,
+                                iconTint = Color.White,
                                 onClick = onOpenClasses,
                                 modifier = Modifier.weight(1f)
                             )
@@ -286,33 +283,33 @@ fun DashboardScreen(
                             QuickActionButton(
                                 icon = Icons.Default.Print,
                                 label = "Offline Exam",
-                                iconBg = StatRoseBg,
-                                iconTint = StatRoseIcon,
+                                iconBg = BrandIndigo,
+                                iconTint = Color.White,
                                 onClick = onOpenOfflineExamList,
                                 modifier = Modifier.weight(1f)
                             )
                             QuickActionButton(
                                 icon = Icons.Default.CardMembership,
                                 label = "Certificate Design",
-                                iconBg = StatBlueBg,
-                                iconTint = StatBlueIcon,
+                                iconBg = StatTealIcon,
+                                iconTint = Color.White,
                                 onClick = onOpenCertificateDesigner,
                                 modifier = Modifier.weight(1f)
                             )
                             QuickActionButton(
                                 icon = Icons.Default.Group,
                                 label = "Learners",
-                                iconBg = StatGreenBg,
-                                iconTint = StatGreenIcon,
+                                iconBg = StatAmberIcon,
+                                iconTint = Color.White,
                                 onClick = onOpenLearners,
                                 modifier = Modifier.weight(1f)
                             )
                             QuickActionButton(
-                                icon = Icons.Default.FileDownload,
-                                label = "Import Questions",
-                                iconBg = StatRedBg,
-                                iconTint = StatRedIcon,
-                                onClick = onOpenImportQuestions,
+                                icon = Icons.Default.WorkspacePremium,
+                                label = "Learner App",
+                                iconBg = StatRoseIcon,
+                                iconTint = Color.White,
+                                onClick = onOpenLearnerApp,
                                 modifier = Modifier.weight(1f)
                             )
                         }

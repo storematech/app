@@ -58,10 +58,16 @@ class QuizAnalysisRepository @Inject constructor(
             )
         }
 
-        val details = supabase.from("quiz_answer_details")
-            .select { filter { isIn("response_id", responses.map { it.id }) } }
-            .decodeList<QuizAnswerDetailDto>()
-            .filter { it.questionId != null }
+        // Chunked — a popular quiz's completed-response count can run into the hundreds, and a
+        // single isIn("response_id", ...) embeds the whole list in this request's URL query string
+        // (PostgREST filters are GET params, not a POST body), which breaks past the ~8KB-ish
+        // query-string limit most proxies in front of Postgrest enforce (see
+        // QuizRepository.sumQuestionPoints's KDoc for the full story on this bug class).
+        val details = responses.map { it.id }.chunked(40).flatMap { chunk ->
+            supabase.from("quiz_answer_details")
+                .select { filter { isIn("response_id", chunk) } }
+                .decodeList<QuizAnswerDetailDto>()
+        }.filter { it.questionId != null }
 
         val detailsByQuestion = details.groupBy { it.questionId }
 

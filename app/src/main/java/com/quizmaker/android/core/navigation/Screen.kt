@@ -167,6 +167,10 @@ sealed class Screen(val route: String) {
     data object Faq : Screen("faq")
     data object ImportQuestions : Screen("import_questions")
 
+    /** Pro-only gate screen the Dashboard's "Learner App" quick action opens — no self-serve
+     *  learner-facing app yet, so this just explains that and routes to WhatsApp support. */
+    data object LearnerApp : Screen("learner_app")
+
     /** Opened either from in-app navigation or a https://app.yunolms.com/take-quiz/{shareId} deep link (older yunolms.com/quiz-maker.online links still work too — see NavGraph.kt). */
     data object TakeQuiz : Screen("take_quiz/{shareId}") {
         fun createRoute(shareId: String) = "take_quiz/$shareId"

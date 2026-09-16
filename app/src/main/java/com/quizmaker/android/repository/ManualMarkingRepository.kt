@@ -54,14 +54,28 @@ class ManualMarkingRepository @Inject constructor(
             r.id to (r.userName?.trim()?.ifBlank { null } ?: r.userEmail)
         }
 
-        val details = supabase.from("quiz_answer_details")
-            .select {
-                filter {
-                    isIn("response_id", responseIds)
-                    isIn("question_id", questionIds)
-                }
+        // Chunked on BOTH lists — a popular quiz's completed-response count and a Full Test's
+        // gradable-question count can each independently run into the dozens/hundreds, and this
+        // query combines two isIn(...) filters in one request, so their combined size in the URL
+        // query string (PostgREST filters are GET params, not a POST body) can hit the same
+        // ~8KB-ish limit either QuizRepository.sumQuestionPoints or insertQuizQuestions ran into
+        // individually — see their KDocs for the full story, including the confirmed Postgres
+        // statement-timeout on the insert side of this exact class of bug. 30/chunk on each keeps
+        // every single request's combined filter size comfortably small regardless of how large a
+        // quiz or its response count gets; for the common case (a handful of gradable questions,
+        // a modest number of responses) this still issues exactly one request, same as before.
+        val details = questionIds.chunked(30).flatMap { questionChunk ->
+            responseIds.chunked(30).flatMap { responseChunk ->
+                supabase.from("quiz_answer_details")
+                    .select {
+                        filter {
+                            isIn("response_id", responseChunk)
+                            isIn("question_id", questionChunk)
+                        }
+                    }
+                    .decodeList<QuizAnswerDetailDto>()
             }
-            .decodeList<QuizAnswerDetailDto>()
+        }
 
         details.mapNotNull { d ->
             val questionId = d.questionId ?: return@mapNotNull null

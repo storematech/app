@@ -2,22 +2,30 @@ package com.quizmaker.android.core.navigation
 
 import android.app.Activity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.automirrored.filled.Help
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.Quiz
+import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Dashboard
@@ -27,8 +35,6 @@ import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,11 +45,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -103,6 +112,7 @@ import com.quizmaker.android.ui.featuretour.FeatureTourScreen
 import com.quizmaker.android.ui.faq.FaqScreen
 import com.quizmaker.android.ui.importquestions.ImportQuestionsScreen
 import com.quizmaker.android.ui.leaderboard.LeaderboardScreen
+import com.quizmaker.android.ui.learnerapp.LearnerAppScreen
 import com.quizmaker.android.ui.manualmarking.ManualMarkingScreen
 import com.quizmaker.android.ui.masterpaper.MasterPaperScreen
 import com.quizmaker.android.ui.more.MoreScreen
@@ -162,7 +172,7 @@ private val bottomTabs = listOf(
     BottomTab(Screen.AiQuiz.route, "AI", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, navigateRoute = Screen.AiQuiz.createRoute()),
     BottomTab(Screen.Dashboard.route, "Dashboard", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
     BottomTab(Screen.QuizList.route, "Quizzes", Icons.AutoMirrored.Filled.Article, Icons.AutoMirrored.Outlined.Article),
-    BottomTab(Screen.Questions.route, "Questions", Icons.AutoMirrored.Filled.Help, Icons.AutoMirrored.Filled.HelpOutline),
+    BottomTab(Screen.Questions.route, "Questions", Icons.Filled.Quiz, Icons.Outlined.Quiz),
     BottomTab(Screen.More.route, "More", Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz)
 )
 
@@ -416,7 +426,7 @@ fun QuizMakerNavGraph(
                     onOpenOmrScan = { quizId -> navController.navigate(Screen.OmrScan.createRoute(quizId)) },
                     onOpenOfflineExamList = { navController.navigate(Screen.OfflineExamList.route) },
                     onOpenCertificateDesigner = { navController.navigate(Screen.CertificateDesigner.route) },
-                    onOpenImportQuestions = { navController.navigate(Screen.ImportQuestions.route) }
+                    onOpenLearnerApp = { navController.navigate(Screen.LearnerApp.route) }
                 )
             }
             composable(Screen.Responses.route) {
@@ -649,6 +659,9 @@ fun QuizMakerNavGraph(
             }
             composable(Screen.ImportQuestions.route) {
                 ImportQuestionsScreen(onNavigateBack = { navController.popBackStack() })
+            }
+            composable(Screen.LearnerApp.route) {
+                LearnerAppScreen(onNavigateBack = { navController.popBackStack() })
             }
             composable(Screen.Pricing.route) {
                 PricingScreen(onNavigateBack = { navController.popBackStack() })
@@ -897,7 +910,8 @@ private fun YunoBottomBar(navController: NavHostController, currentRoute: String
     ) {
         bottomTabs.forEach { tab ->
             val selected = currentRoute == tab.route
-            NavigationBarItem(
+            YunoBottomBarItem(
+                tab = tab,
                 selected = selected,
                 onClick = {
                     navController.navigate(tab.navigateRoute) {
@@ -905,19 +919,47 @@ private fun YunoBottomBar(navController: NavHostController, currentRoute: String
                         launchSingleTop = true
                         restoreState = true
                     }
-                },
-                icon = {
-                    Icon(if (selected) tab.filledIcon else tab.outlinedIcon, contentDescription = tab.label)
-                },
-                label = { Text(tab.label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = BrandIndigo,
-                    selectedTextColor = BrandIndigo,
-                    indicatorColor = BrandIndigoLight,
-                    unselectedIconColor = TextSecondary,
-                    unselectedTextColor = TextSecondary
-                )
+                }
             )
         }
+    }
+}
+
+/** Rounded-square badge behind the selected icon instead of NavigationBarItem's own built-in
+ *  stadium-shaped indicator — Material3 doesn't expose a shape override for that indicator, so
+ *  this is a small hand-rolled item instead. Matches the Dashboard Quick Action tiles' own
+ *  rounded-square icon badges, one consistent "selected" shape language across the app rather
+ *  than a pill here and squares there. */
+@Composable
+private fun RowScope.YunoBottomBarItem(tab: BottomTab, selected: Boolean, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 42.dp, height = 30.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(if (selected) BrandIndigoLight else Color.Transparent),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (selected) tab.filledIcon else tab.outlinedIcon,
+                contentDescription = tab.label,
+                tint = if (selected) BrandIndigo else TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            tab.label,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) BrandIndigo else TextSecondary
+        )
     }
 }

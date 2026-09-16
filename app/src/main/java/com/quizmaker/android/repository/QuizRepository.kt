@@ -189,6 +189,50 @@ class QuizRepository @Inject constructor(
     }
 
     /**
+     * Sums points across possibly-hundreds of question IDs (a Full Test batch can mean 75-250) by
+     * chunking the lookup — a single `isIn("id", questionIds)` embeds the whole ID list into that
+     * request's URL query string (PostgREST filters are GET params, not a POST body), and a Full
+     * Test-sized list of UUIDs pushes that well past the ~8KB query-string limit most proxies in
+     * front of Postgrest enforce, failing the request outright with no useful error to the user —
+     * this was surfacing as a scary generic error on the Publish step specifically for AI-generated
+     * quizzes with more than a couple dozen questions, even though creating/saving the *questions*
+     * themselves (a POST body, not a URL) had no such ceiling. 40 UUIDs/chunk keeps every request's
+     * filter comfortably under that limit regardless of how large a future full test gets.
+     */
+    private suspend fun sumQuestionPoints(questionIds: List<String>): Double {
+        if (questionIds.isEmpty()) return 0.0
+        return questionIds.chunked(40).sumOf { chunk ->
+            supabase.from("questions")
+                .select { filter { isIn("id", chunk) } }
+                .decodeList<QuestionDto>()
+                .filter { it.isUngraded != true }
+                .sumOf { it.points ?: 1.0 }
+        }
+    }
+
+    /**
+     * Links a quiz to its questions, chunked — confirmed in production (Logcat, PostgrestRestException
+     * code 57014, "canceling statement due to statement timeout") that a SINGLE `quiz_questions` insert
+     * of ~75 rows (a modest Full Test) can already blow Postgres's statement_timeout, while ~30 rows
+     * consistently succeeds. Whatever is making each row expensive — an RLS WITH CHECK policy re-run
+     * per row, an AFTER INSERT trigger, a missing index on a FK column — lives entirely server-side and
+     * isn't something to fix from here; splitting one big statement into several smaller ones keeps each
+     * individual statement's own work well under the timeout regardless of the underlying per-row cost,
+     * the same reasoning as [sumQuestionPoints]'s chunking just above. 25/chunk is deliberately smaller
+     * than that 40 — this is genuinely slow, not just large, so it gets a tighter margin.
+     */
+    private suspend fun insertQuizQuestions(quizId: String, questionIds: List<String>) {
+        questionIds.chunked(25).forEachIndexed { chunkIndex, chunk ->
+            val baseOrder = chunkIndex * 25
+            supabase.from("quiz_questions").insert(
+                chunk.mapIndexed { indexInChunk, questionId ->
+                    QuizQuestionInsertDto(quizId = quizId, questionId = questionId, questionOrder = baseOrder + indexInChunk)
+                }
+            )
+        }
+    }
+
+    /**
      * Creates a quiz and links the selected question bank questions to it, mirroring
      * createQuiz()/addQuestionsToQuiz() in the web app's supabaseService.ts. Visibility mirrors
      * the web app's CreateQuiz.tsx: `spec.visibilityType == "public"` (the default) is a public
@@ -235,18 +279,9 @@ class QuizRepository @Inject constructor(
             .decodeSingle<QuizDto>()
 
         if (questionIds.isNotEmpty()) {
-            supabase.from("quiz_questions").insert(
-                questionIds.mapIndexed { index, questionId ->
-                    QuizQuestionInsertDto(quizId = created.id, questionId = questionId, questionOrder = index)
-                }
-            )
+            insertQuizQuestions(created.id, questionIds)
 
-            val selectedQuestions = supabase.from("questions")
-                .select { filter { isIn("id", questionIds) } }
-                .decodeList<QuestionDto>()
-            val maxPoints = selectedQuestions
-                .filter { it.isUngraded != true }
-                .sumOf { it.points ?: 1.0 }
+            val maxPoints = sumQuestionPoints(questionIds)
 
             supabase.from("quizzes").update({ set("max_points", maxPoints) }) {
                 filter { eq("id", created.id) }
@@ -302,16 +337,8 @@ class QuizRepository @Inject constructor(
         supabase.from("quiz_questions").delete { filter { eq("quiz_id", quizId) } }
 
         val maxPoints = if (questionIds.isNotEmpty()) {
-            supabase.from("quiz_questions").insert(
-                questionIds.mapIndexed { index, questionId ->
-                    QuizQuestionInsertDto(quizId = quizId, questionId = questionId, questionOrder = index)
-                }
-            )
-            supabase.from("questions")
-                .select { filter { isIn("id", questionIds) } }
-                .decodeList<QuestionDto>()
-                .filter { it.isUngraded != true }
-                .sumOf { it.points ?: 1.0 }
+            insertQuizQuestions(quizId, questionIds)
+            sumQuestionPoints(questionIds)
         } else {
             0.0
         }

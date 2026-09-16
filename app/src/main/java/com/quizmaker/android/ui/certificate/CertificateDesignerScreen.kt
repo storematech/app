@@ -3,6 +3,7 @@ package com.quizmaker.android.ui.certificate
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -79,6 +80,7 @@ import com.quizmaker.android.util.CertificatePdfExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -132,6 +134,7 @@ fun CertificateDesignerScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var isExporting by remember { mutableStateOf(false) }
+    var showSignaturePad by remember { mutableStateOf(false) }
 
     val logoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -149,13 +152,20 @@ fun CertificateDesignerScreen(
     val signaturePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val (bytes, contentType) = withContext(Dispatchers.IO) {
-                val type = context.contentResolver.getType(uri) ?: "image/jpeg"
-                val data = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                data to type
+            // Always re-encoded to PNG here, regardless of the original file type — a photographed
+            // signature's white/cream paper background is stripped to transparent (see
+            // stripLightBackground's KDoc) before upload, which JPEG can't represent anyway.
+            val pngBytes = withContext(Dispatchers.IO) {
+                val data = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@withContext null
+                val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size) ?: return@withContext null
+                val transparent = stripLightBackground(bitmap)
+                ByteArrayOutputStream().use { stream ->
+                    transparent.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                    stream.toByteArray()
+                }
             }
-            if (bytes != null) {
-                viewModel.uploadSignature(bytes, contentType, contentType.toImageExtension())
+            if (pngBytes != null) {
+                viewModel.uploadSignature(pngBytes, "image/png", "png")
             }
         }
     }
@@ -236,14 +246,19 @@ fun CertificateDesignerScreen(
                             data = CertificateRenderData(
                                 title = uiState.title.ifBlank { "Certificate of Achievement" },
                                 bodyText = uiState.bodyText.ifBlank {
-                                    "This certificate is proudly presented for outstanding performance and dedication."
+                                    "This certificate is proudly presented for outstanding performance and dedication. " +
+                                        "Your hard work, consistency, and commitment to excellence have not gone unnoticed. " +
+                                        "May this achievement inspire you to keep striving for even greater success."
                                 },
                                 companyName = uiState.companyName.ifBlank { SAMPLE_COMPANY_NAME },
                                 signerName = uiState.signerName.ifBlank { SAMPLE_SIGNER_NAME },
                                 signerRole = uiState.signerRole.ifBlank { SAMPLE_SIGNER_ROLE },
                                 recipientName = uiState.previewRecipientName,
                                 issueDateLabel = uiState.issueDateLabel.ifBlank { "Date of Issue" },
-                                issueDateText = issueDateText
+                                issueDateText = issueDateText,
+                                address = uiState.businessAddress,
+                                phone = uiState.businessPhone,
+                                website = uiState.businessWebsite
                             ),
                             logoBitmap = logoBitmap ?: sampleLogo,
                             signatureBitmap = signatureBitmap
@@ -363,7 +378,8 @@ fun CertificateDesignerScreen(
                     isUploading = uiState.isUploadingSignature,
                     placeholderIcon = Icons.Default.Draw,
                     onPick = { signaturePickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    onRemove = viewModel::removeSignature
+                    onRemove = viewModel::removeSignature,
+                    onDraw = { showSignaturePad = true }
                 )
 
                 Spacer(Modifier.height(28.dp))
@@ -397,7 +413,10 @@ fun CertificateDesignerScreen(
                                     signerRole = uiState.signerRole,
                                     recipientName = uiState.previewRecipientName,
                                     issueDateLabel = uiState.issueDateLabel,
-                                    issueDateText = issueDateText
+                                    issueDateText = issueDateText,
+                                    address = uiState.businessAddress,
+                                    phone = uiState.businessPhone,
+                                    website = uiState.businessWebsite
                                 ),
                                 logoUrl = uiState.logoUrl,
                                 signatureUrl = uiState.signatureUrl
@@ -419,6 +438,24 @@ fun CertificateDesignerScreen(
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+
+    if (showSignaturePad) {
+        SignaturePadDialog(
+            onDismiss = { showSignaturePad = false },
+            onSave = { bitmap ->
+                showSignaturePad = false
+                scope.launch {
+                    val bytes = withContext(Dispatchers.IO) {
+                        ByteArrayOutputStream().use { stream ->
+                            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                            stream.toByteArray()
+                        }
+                    }
+                    viewModel.uploadSignature(bytes, "image/png", "png")
+                }
+            }
+        )
     }
 }
 
@@ -458,7 +495,10 @@ private fun ImagePickerRow(
     isUploading: Boolean,
     placeholderIcon: ImageVector,
     onPick: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    // Signature-only: lets the user draw one with a finger/stylus instead of picking a photo.
+    // Null for Logo, where drawing wouldn't make sense.
+    onDraw: (() -> Unit)? = null
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
@@ -481,11 +521,20 @@ private fun ImagePickerRow(
         }
         Spacer(Modifier.width(16.dp))
         Column {
-            OutlinedButton(onClick = onPick, enabled = !isUploading) {
-                if (isUploading) {
-                    CircularProgressIndicator(modifier = Modifier.height(16.dp), strokeWidth = 2.dp)
-                } else {
-                    Text(if (imageUrl != null) "Change" else "Upload")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onPick, enabled = !isUploading) {
+                    if (isUploading) {
+                        CircularProgressIndicator(modifier = Modifier.height(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text(if (imageUrl != null) "Change" else "Upload")
+                    }
+                }
+                if (onDraw != null) {
+                    OutlinedButton(onClick = onDraw, enabled = !isUploading) {
+                        Icon(Icons.Default.Draw, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Draw")
+                    }
                 }
             }
             if (imageUrl != null) {
