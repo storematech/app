@@ -5,14 +5,7 @@
 // as server-side secrets. Nothing uploaded here is stored anywhere: the PDF/image bytes pass
 // straight through to the provider as inline request data and are discarded once this request ends.
 //
-// Auth + rate limiting: the anon key alone (public, extractable from any client) is NOT enough to
-// call this — the Authorization bearer token must resolve to a real signed-in user via
-// auth.getUser(), independent of whatever the project's Edge Function verify_jwt setting is. Each
-// resolved user is then capped at AI_DAILY_LIMIT_FREE/AI_DAILY_LIMIT_PREMIUM generations per
-// rolling 24h (see ai_generation_log.sql) — enforced purely server-side. Going over the limit
-// returns a distinct, specific error (not the generic provider-failure message) stating the actual
-// daily cap, so the app can show the user why the request failed instead of a confusing "high
-// demand" message that isn't true.
+// Quiz generation is available to signed-in teachers. Provider and request-size limits still apply.
 //
 // Provider fallback chain (Gemini alone was hitting frequent per-minute/per-day rate limits and
 // "model overloaded" errors): each request tries providers in this priority order, moving to the
@@ -41,6 +34,7 @@
 //              | { "success": false, "error": string }
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { isPlanBlock } from "../_shared/quiz-generation-access.ts";
 
 const GEMINI_MODEL = "gemini-flash-latest";
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
@@ -51,10 +45,14 @@ const CEREBRAS_URL = "https://api.cerebras.ai/v1/chat/completions";
 
 // Overridable via the function's env vars (Deno.env) without a code change/redeploy.
 const DEFAULT_GROQ_TEXT_MODEL = "openai/gpt-oss-120b";
-const DEFAULT_GROQ_VISION_MODEL = "qwen/qwen3.6-27b";
+// Groq's vision docs currently list only qwen/qwen3.8-27b as image-capable (3.6 is no longer
+// listed) — a stale default here silently sent every photo request past Groq to the much weaker
+// OpenRouter 8B vision model, whose malformed output the app then rejected as "none were usable".
+// Still overridable via the GROQ_VISION_MODEL env var without a redeploy when Groq rotates it again.
+const DEFAULT_GROQ_VISION_MODEL = "qwen/qwen3.8-27b";
 const DEFAULT_OPENROUTER_TEXT_MODEL = "meta-llama/llama-3.3-70b-instruct";
 const DEFAULT_OPENROUTER_VISION_MODEL = "qwen/qwen3-vl-8b-instruct";
-const DEFAULT_CEREBRAS_MODEL = "llama-3.3-70b";
+const DEFAULT_CEREBRAS_MODEL = "gpt-oss-120b";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -69,40 +67,6 @@ const MAX_QUESTIONS = 15; // hard cap so a single request can't run away in cost
 const MAX_PDF_BASE64_CHARS = 11_000_000; // ~8MB raw PDF
 const MAX_IMAGES = 5;
 const MAX_IMAGE_BASE64_CHARS = 2_800_000; // ~2MB raw per photo (client compresses well below this)
-
-// Per-user daily caps — deliberately not surfaced anywhere in the app; a capped request just gets
-// the same generic "high demand" message a real provider failure would. Mirrors the premium check
-// in scheduled-push/index.ts (PREMIUM_USER_TYPES) and Profile.kt's isPremium.
-const AI_DAILY_LIMIT_FREE = 10;
-const AI_DAILY_LIMIT_PREMIUM = 25;
-const PREMIUM_USER_TYPES = new Set(["starter", "school", "school pro"]);
-
-// Mirrors util/TrialStatus.kt exactly — same 3-day-from-created_at rule, same admin-granted
-// `user_type = 'trial_extend'` extension via license_expired_date, same fail-closed-to-expired
-// behavior on missing/unparseable dates. The Android client already gates AI generation on this,
-// but that's only a UX nicety; this is the check that actually can't be bypassed by a modified
-// client or a direct call with a valid JWT.
-const TRIAL_DAYS = 3;
-
-function isTrialExpired(
-  profile: { user_type: string | null; license_expired_date: string | null; created_at: string | null } | null,
-  now: Date,
-): boolean {
-  const userType = (profile?.user_type ?? "").toLowerCase();
-
-  if (userType === "trial_extend" && profile?.license_expired_date) {
-    const raw = profile.license_expired_date;
-    const normalized = raw.includes("T") ? raw : `${raw}T23:59:59Z`;
-    const end = new Date(normalized);
-    if (!isNaN(end.getTime())) return now >= end;
-  }
-
-  if (!profile?.created_at) return true;
-  const created = new Date(profile.created_at);
-  if (isNaN(created.getTime())) return true;
-  const elapsedDays = Math.floor((now.getTime() - created.getTime()) / (24 * 60 * 60 * 1000));
-  return elapsedDays >= TRIAL_DAYS;
-}
 
 function buildPrompt(topic: string, questionCount: number, hasAttachment: boolean): string {
   const source = hasAttachment
@@ -165,14 +129,7 @@ type AuthCheckResult =
   | { ok: true; userId: string }
   | { ok: false; status: number; error: string };
 
-/**
- * Resolves the caller to a real signed-in user (rejecting the public anon key on its own — see
- * this file's header) and enforces their daily generation cap. Missing/invalid auth gets the
- * generic "sign in" message; going over the daily cap gets its own specific message naming the
- * actual limit, so the app can surface why the request failed rather than a misleading "high
- * demand" error.
- */
-async function checkAuthAndRateLimit(
+async function checkQuizAccess(
   req: Request,
   supabaseUrl: string,
   serviceRoleKey: string,
@@ -183,53 +140,23 @@ async function checkAuthAndRateLimit(
     return { ok: false, status: 401, error: "Please sign in and try again." };
   }
 
-  const admin = createClient(supabaseUrl, serviceRoleKey);
+  const admin = createClient(supabaseUrl, serviceRoleKey, {
+    global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(6_000) }) },
+  });
 
   const { data: userData, error: userError } = await admin.auth.getUser(jwt);
-  if (userError || !userData?.user) {
+  if (userError || !userData?.user || userData.user.is_anonymous) {
     return { ok: false, status: 401, error: "Please sign in and try again." };
   }
   const userId = userData.user.id;
 
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("user_type, license_expired_date, created_at")
-    .eq("id", userId)
-    .maybeSingle();
-  const isPremium = PREMIUM_USER_TYPES.has((profile?.user_type ?? "").toLowerCase());
-
-  if (!isPremium && isTrialExpired(profile, new Date())) {
-    return {
-      ok: false,
-      status: 403,
-      error: "Your free trial has ended. Upgrade to Premium to keep generating quizzes with AI.",
-    };
+  const { data: block, error: blockError } = await admin
+    .from("blocked_users").select("reason").eq("user_id", userId).maybeSingle();
+  if (blockError) return { ok: false, status: 503, error: "Could not check your account. Try again shortly." };
+  if (block && !isPlanBlock(block.reason)) {
+    return { ok: false, status: 403, error: "Your account is paused. Contact support for help." };
   }
 
-  const dailyLimit = isPremium ? AI_DAILY_LIMIT_PREMIUM : AI_DAILY_LIMIT_FREE;
-
-  const windowStart = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const { count, error: countError } = await admin
-    .from("ai_generation_log")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .gte("created_at", windowStart);
-  if (countError) {
-    console.error("ai_generation_log count failed:", countError);
-    // Fails open — a logging/DB hiccup shouldn't block generation outright, same "best effort,
-    // never blocks the primary flow" reasoning used elsewhere in this codebase.
-  } else if ((count ?? 0) >= dailyLimit) {
-    const upsell = isPremium ? "" : " Upgrade to Premium for a higher daily limit.";
-    return {
-      ok: false,
-      status: 429,
-      error: `You've reached your daily AI generation limit (${dailyLimit}/day). Try again tomorrow.${upsell}`,
-    };
-  }
-
-  // Logged now (not after the AI call below) — a failed provider attempt still spent real quota
-  // against Groq/OpenRouter/Cerebras/Gemini, so it counts against this user's cap either way.
-  // Best-effort: an insert failure here shouldn't block a generation that's otherwise allowed.
   const { error: logError } = await admin.from("ai_generation_log").insert({ user_id: userId });
   if (logError) console.error("ai_generation_log insert failed:", logError);
 
@@ -263,14 +190,77 @@ function extractJsonObject(text: string): string {
   return text.trim();
 }
 
-function parseQuizJson(rawText: string): QuizResult {
+function toBool(value: unknown): boolean {
+  return value === true || value === "true" || value === 1;
+}
+
+/**
+ * Coerces whatever question shape a provider returned into the exact {text, options[{text,
+ * isCorrect}]} shape the app requires, and drops anything the app would reject anyway (fewer than 2
+ * options, or no option marked correct — see AiQuizRepository.generate()'s own filter). Smaller/
+ * open-weight vision models in particular often return options as bare strings with a separate
+ * "answer" field (a letter, index, or the answer text), or use snake_case/alternate keys, instead
+ * of following the schema — rescuing those here is far better than discarding them, and dropping
+ * the genuinely unusable ones server-side (rather than shipping them to the app to be filtered
+ * there) is what lets [generate]'s provider chain fall through to the next provider instead of
+ * ending in the app's "none were usable" error.
+ */
+function normalizeQuestions(rawQuestions: unknown[]): QuizResult["questions"] {
+  const out: QuizResult["questions"] = [];
+  for (const raw of rawQuestions) {
+    if (!raw || typeof raw !== "object") continue;
+    const q = raw as Record<string, unknown>;
+    const text = String(q.text ?? q.question ?? "").trim();
+    if (!text) continue;
+
+    const rawOptions = Array.isArray(q.options) ? q.options : Array.isArray(q.choices) ? q.choices : [];
+    const options = rawOptions
+      .map((o: unknown) => {
+        if (typeof o === "string") return { text: o.trim(), isCorrect: false };
+        const obj = (o ?? {}) as Record<string, unknown>;
+        return {
+          text: String(obj.text ?? obj.option ?? "").trim(),
+          isCorrect: toBool(obj.isCorrect ?? obj.is_correct ?? obj.correct),
+        };
+      })
+      .filter((o) => o.text.length > 0);
+
+    if (!options.some((o) => o.isCorrect)) {
+      const answer = q.answer ?? q.correctAnswer ?? q.correct_answer ?? q.correctOption ?? q.correct_option;
+      if (typeof answer === "number" && options[answer]) {
+        options[answer].isCorrect = true;
+      } else if (typeof answer === "string") {
+        const trimmed = answer.trim();
+        const letterIndex = /^[A-Da-d]$/.test(trimmed) ? trimmed.toUpperCase().charCodeAt(0) - 65 : -1;
+        if (letterIndex >= 0 && options[letterIndex]) {
+          options[letterIndex].isCorrect = true;
+        } else {
+          const match = options.find((o) => o.text.toLowerCase() === trimmed.toLowerCase());
+          if (match) match.isCorrect = true;
+        }
+      }
+    }
+
+    if (options.length < 2 || !options.some((o) => o.isCorrect)) continue;
+    out.push({ text, options });
+  }
+  return out;
+}
+
+/** [minValid] — how many usable questions this attempt must yield to count as a success at all;
+ *  anything less throws so the caller's provider chain moves on to the next provider. */
+function parseQuizJson(rawText: string, minValid: number): QuizResult {
   const parsed = JSON.parse(extractJsonObject(rawText));
   if (!Array.isArray(parsed?.questions) || parsed.questions.length === 0) {
     throw new Error("Response had no questions");
   }
+  const questions = normalizeQuestions(parsed.questions);
+  if (questions.length < minValid) {
+    throw new Error(`Only ${questions.length} of ${parsed.questions.length} questions were usable`);
+  }
   return {
     quizTitle: typeof parsed.quizTitle === "string" ? parsed.quizTitle : "",
-    questions: parsed.questions,
+    questions,
   };
 }
 
@@ -322,6 +312,9 @@ async function callChatCompletion(opts: {
   jsonMode: boolean;
   maxTokens: number;
   timeoutMs: number;
+  minValid: number;
+  /** OpenRouter-only — see the PDF attempt below for why it must be set explicitly. */
+  plugins?: unknown[];
 }): Promise<QuizResult> {
   const res = await fetchWithTimeout(
     opts.url,
@@ -337,6 +330,7 @@ async function callChatCompletion(opts: {
         temperature: 0.4,
         max_tokens: opts.maxTokens,
         ...(opts.jsonMode ? { response_format: { type: "json_object" } } : {}),
+        ...(opts.plugins ? { plugins: opts.plugins } : {}),
       }),
     },
     opts.timeoutMs
@@ -352,7 +346,7 @@ async function callChatCompletion(opts: {
   if (typeof text !== "string" || !text.trim()) {
     throw new Error(`${opts.providerName} returned no content`);
   }
-  return parseQuizJson(text);
+  return parseQuizJson(text, opts.minValid);
 }
 
 async function callGemini(opts: {
@@ -362,6 +356,7 @@ async function callGemini(opts: {
   images: Array<{ mimeType?: string; data?: string }>;
   maxOutputTokens: number;
   timeoutMs: number;
+  minValid: number;
 }): Promise<QuizResult> {
   const parts: Array<Record<string, unknown>> = [{ text: opts.promptText }];
   if (opts.pdfBase64) {
@@ -407,7 +402,7 @@ async function callGemini(opts: {
   }
 
   try {
-    return parseQuizJson(text);
+    return parseQuizJson(text, opts.minValid);
   } catch (parseError) {
     console.error("Failed to parse Gemini JSON. finishReason:", finishReason, "raw text:", text);
     throw new Error("Gemini response was cut off");
@@ -423,6 +418,7 @@ Deno.serve(async (req) => {
     const groqKey = Deno.env.get("GROQ_API_KEY");
     const openRouterKey = Deno.env.get("OPENROUTER_API_KEY");
     const cerebrasKey = Deno.env.get("CEREBRAS_API_KEY");
+    const cerebrasModel = Deno.env.get("CEREBRAS_MODEL");
     const geminiKey = Deno.env.get("GEMINI_API_KEY");
 
     if (!groqKey && !openRouterKey && !cerebrasKey && !geminiKey) {
@@ -435,7 +431,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ success: false, error: "Server not configured." }, 500);
     }
 
-    const authCheck = await checkAuthAndRateLimit(req, supabaseUrl, serviceRoleKey);
+    const authCheck = await checkQuizAccess(req, supabaseUrl, serviceRoleKey);
     if (!authCheck.ok) {
       return jsonResponse({ success: false, error: authCheck.error }, authCheck.status);
     }
@@ -478,7 +474,17 @@ Deno.serve(async (req) => {
     // internal "thinking" before writing the actual JSON, so the budget needs enough headroom
     // for that hidden reasoning on top of the answer itself, or the JSON gets truncated
     // mid-string. Still bounded (not unlimited) to keep cost predictable per request.
-    const maxOutputTokens = 1536 + questionCount * 120;
+    // Attachments (a whole PDF's or several photos' worth of content) make the hidden reasoning
+    // step noticeably longer, so give them extra headroom on top — a truncated answer was one of the
+    // reasons PDF/photo requests ended in the generic "high demand" error.
+    const maxOutputTokens = 1536 + questionCount * 120 + (hasAttachment ? 2048 : 0);
+
+    // Non-final providers must return at least half the requested questions in usable shape, or the
+    // attempt counts as a failure and the chain moves on (normalizeQuestions drops the rest) —
+    // Gemini, always last, accepts any usable question rather than throwing away a partial result
+    // there's no further fallback for.
+    const minValidStrict = Math.max(1, Math.ceil(questionCount / 2));
+    const minValidLast = 1;
 
     // Each entry is tried in order until one succeeds; a missing API key just means that
     // provider is skipped rather than attempted. See the file header for why the provider set
@@ -498,7 +504,14 @@ Deno.serve(async (req) => {
             messages: buildPdfMessages(promptText, pdfBase64),
             jsonMode: true,
             maxTokens: maxOutputTokens,
-            timeoutMs: 20_000,
+            // Parsing + generating a whole PDF takes far longer than a plain text prompt.
+            timeoutMs: 35_000,
+            minValid: minValidStrict,
+            // Without this, OpenRouter routes a PDF for a text-only model (ours) through Mistral
+            // OCR — a PAID engine (~$2 per 1,000 pages) — so the attempt just fails whenever that
+            // account has no credit. cloudflare-ai is their free engine; scanned/image-only PDFs
+            // it can't read fall through to Gemini (native PDF support) as before.
+            plugins: [{ id: "file-parser", pdf: { engine: "cloudflare-ai" } }],
           })
         );
       }
@@ -514,6 +527,7 @@ Deno.serve(async (req) => {
             jsonMode: true,
             maxTokens: maxOutputTokens,
             timeoutMs: 12_000,
+            minValid: minValidStrict,
           })
         );
       }
@@ -528,6 +542,7 @@ Deno.serve(async (req) => {
             jsonMode: false,
             maxTokens: maxOutputTokens,
             timeoutMs: 20_000,
+            minValid: minValidStrict,
           })
         );
       }
@@ -544,6 +559,7 @@ Deno.serve(async (req) => {
             jsonMode: true,
             maxTokens: maxOutputTokens,
             timeoutMs: 12_000,
+            minValid: minValidStrict,
           })
         );
       }
@@ -558,6 +574,7 @@ Deno.serve(async (req) => {
             jsonMode: true,
             maxTokens: maxOutputTokens,
             timeoutMs: 20_000,
+            minValid: minValidStrict,
           })
         );
       }
@@ -567,11 +584,12 @@ Deno.serve(async (req) => {
             providerName: "Cerebras",
             url: CEREBRAS_URL,
             apiKey: cerebrasKey,
-            model: Deno.env.get("CEREBRAS_MODEL") || DEFAULT_CEREBRAS_MODEL,
+            model: cerebrasModel && cerebrasModel !== "llama-3.3-70b" ? cerebrasModel : DEFAULT_CEREBRAS_MODEL,
             messages: buildTextMessages(promptText),
             jsonMode: true,
             maxTokens: maxOutputTokens,
             timeoutMs: 12_000,
+            minValid: minValidStrict,
           })
         );
       }
@@ -586,7 +604,10 @@ Deno.serve(async (req) => {
           pdfBase64,
           images: validImages,
           maxOutputTokens,
-          timeoutMs: 40_000,
+          // A PDF or several photos routinely need more than the 40s a text prompt gets. Worst case
+          // across the whole chain still stays under the app's 100s request timeout.
+          timeoutMs: hasAttachment ? 55_000 : 40_000,
+          minValid: minValidLast,
         })
       );
     }
@@ -615,7 +636,7 @@ Deno.serve(async (req) => {
     return jsonResponse({
       success: true,
       quizTitle: result.quizTitle.trim() || prompt.slice(0, 60) || "AI Generated Quiz",
-      questions: result.questions,
+      questions: result.questions.slice(0, questionCount),
     });
   } catch (error) {
     console.error("generate-quiz-ai error:", error);

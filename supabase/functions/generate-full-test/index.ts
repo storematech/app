@@ -25,11 +25,7 @@
 // pattern changed recently, or one the model has limited training data on, treat its numbers as a
 // reasonable starting point the user can (and should be able to) edit, not an authoritative source.
 //
-// Auth + rate limiting: same "must resolve to a real signed-in user, trial-expiry blocks outright"
-// rule as generate-quiz-ai, but with its OWN, much lower daily cap — a single "generate" call here
-// can fan out into dozens of underlying AI calls (one per chapter batch), so it costs far more per
-// invocation than a Quick Test generation and needs a correspondingly stricter limit. Tracked in
-// its own full_test_generation_log table (see supabase/sql), separate from ai_generation_log.
+// Generation is available to signed-in teachers. Successful runs are recorded for the Set number.
 //
 // Request body:
 //   { "phase": "research", "examName": string }
@@ -41,6 +37,7 @@
 //   | { "success": false, "error": string }
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { isPlanBlock } from "../_shared/quiz-generation-access.ts";
 
 const GEMINI_MODEL = "gemini-flash-latest";
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
@@ -64,38 +61,6 @@ const MAX_TOTAL_QUESTIONS = 250; // generous ceiling for something like a full J
 const MAX_CHAPTERS = 60;
 const MAX_QUESTIONS_PER_BATCH = 15; // same proven-reliable ceiling as generate-quiz-ai's MAX_QUESTIONS
 
-// Deliberately much lower than generate-quiz-ai's 10/25 — one "generate" call here can fan out
-// into dozens of underlying provider calls (one per chapter batch), so it costs far more per
-// invocation. Tracked in full_test_generation_log, not ai_generation_log.
-const FULL_TEST_DAILY_LIMIT_FREE = 1;
-const FULL_TEST_DAILY_LIMIT_PREMIUM = 3;
-const PREMIUM_USER_TYPES = new Set(["starter", "school", "school pro"]);
-
-// Mirrors util/TrialStatus.kt exactly — see generate-quiz-ai's identical copy for the full
-// rationale (kept duplicated rather than shared, so this function stays a single self-contained
-// file and touching it can never risk generate-quiz-ai's already-live behavior).
-const TRIAL_DAYS = 3;
-
-function isTrialExpired(
-  profile: { user_type: string | null; license_expired_date: string | null; created_at: string | null } | null,
-  now: Date,
-): boolean {
-  const userType = (profile?.user_type ?? "").toLowerCase();
-
-  if (userType === "trial_extend" && profile?.license_expired_date) {
-    const raw = profile.license_expired_date;
-    const normalized = raw.includes("T") ? raw : `${raw}T23:59:59Z`;
-    const end = new Date(normalized);
-    if (!isNaN(end.getTime())) return now >= end;
-  }
-
-  if (!profile?.created_at) return true;
-  const created = new Date(profile.created_at);
-  if (isNaN(created.getTime())) return true;
-  const elapsedDays = Math.floor((now.getTime() - created.getTime()) / (24 * 60 * 60 * 1000));
-  return elapsedDays >= TRIAL_DAYS;
-}
-
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -112,17 +77,9 @@ function createFullTestAdmin(supabaseUrl: string, serviceRoleKey: string) {
 type FullTestAdmin = ReturnType<typeof createFullTestAdmin>;
 
 type AuthCheckResult =
-  | { ok: true; userId: string; isPremium: boolean; admin: FullTestAdmin }
+  | { ok: true; userId: string; admin: FullTestAdmin }
   | { ok: false; status: number; error: string };
 
-/** Auth + trial-expiry check only — shared by both phases. The daily "generate" quota is
- *  deliberately NOT checked or recorded here anymore (see checkGenerateQuota/recordGenerateUsage
- *  below): it used to live in this function and applied to "research" calls too, which meant
- *  just browsing exams before ever generating anything could burn a free user's entire 1/day
- *  quota, and — combined with the insert always firing regardless of outcome — a "generate" call
- *  that failed or timed out (see the 150s Edge Function execution limit note on runGenerate)
- *  still consumed the day's only attempt, locking the user out for 24h with nothing to show for
- *  it. Both bugs are why "research, then generate" so often ended in an immediate 429. */
 async function resolveAuthorizedUser(
   req: Request,
   supabaseUrl: string,
@@ -137,68 +94,28 @@ async function resolveAuthorizedUser(
   const admin = createFullTestAdmin(supabaseUrl, serviceRoleKey);
 
   const { data: userData, error: userError } = await admin.auth.getUser(jwt);
-  if (userError || !userData?.user) {
+  if (userError || !userData?.user || userData.user.is_anonymous) {
     return { ok: false, status: 401, error: "Please sign in and try again." };
   }
   const userId = userData.user.id;
 
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("user_type, license_expired_date, created_at")
-    .eq("id", userId)
-    .maybeSingle();
-  const isPremium = PREMIUM_USER_TYPES.has((profile?.user_type ?? "").toLowerCase());
-
-  if (!isPremium && isTrialExpired(profile, new Date())) {
-    return {
-      ok: false,
-      status: 403,
-      error: "Your free trial has ended. Upgrade to Premium to keep generating full tests with AI.",
-    };
+  const { data: block, error: blockError } = await admin
+    .from("blocked_users").select("reason").eq("user_id", userId).maybeSingle();
+  if (blockError) return { ok: false, status: 503, error: "Could not check your account. Try again shortly." };
+  if (block && !isPlanBlock(block.reason)) {
+    return { ok: false, status: 403, error: "Your account is paused. Contact support for help." };
   }
 
-  return { ok: true, userId, isPremium, admin };
+  return { ok: true, userId, admin };
 }
 
-/** Only called for the "generate" phase — checks the rolling 24h count without recording
- *  anything yet, so a request that turns out to fail never touched the quota. */
-async function checkGenerateQuota(
-  admin: FullTestAdmin,
-  userId: string,
-  isPremium: boolean,
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  const dailyLimit = isPremium ? FULL_TEST_DAILY_LIMIT_PREMIUM : FULL_TEST_DAILY_LIMIT_FREE;
-  const windowStart = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const { count, error: countError } = await admin
-    .from("full_test_generation_log")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .gte("created_at", windowStart);
-  if (countError) {
-    console.error("full_test_generation_log count failed:", countError);
-    return { ok: true };
-  }
-  if ((count ?? 0) >= dailyLimit) {
-    const upsell = isPremium ? "" : " Upgrade to Premium for a higher daily limit.";
-    return {
-      ok: false,
-      status: 429,
-      error: `You've reached your daily Full Test generation limit (${dailyLimit}/day). Try again tomorrow.${upsell}`,
-    };
-  }
-  return { ok: true };
-}
-
-/** Called only once a "generate" call has actually produced at least one question — a failed or
- *  fully-empty attempt (our own timeout, every provider down, etc.) must never cost the user their
- *  one daily try. */
 async function recordGenerateUsage(admin: FullTestAdmin, userId: string, examName: string): Promise<void> {
   const { error } = await admin.from("full_test_generation_log").insert({ user_id: userId, exam_name: examName });
   if (error) console.error("full_test_generation_log insert failed:", error);
 }
 
 /** How many of this user's PAST successful full-test generations were for this same exam —
- *  all-time, not just the 24h rate-limit window — so this generation can be titled "Set N"
+ *  so this generation can be titled "Set N"
  *  instead of every attempt getting an identical, indistinguishable quiz title. Call BEFORE
  *  recordGenerateUsage for this generation (so the count doesn't include itself); the result is
  *  this generation's set number minus one. */
@@ -813,14 +730,6 @@ Deno.serve(async (req) => {
     }
 
     if (phase === "generate") {
-      // Checked here (not for "research") and only recorded on a real success below — see
-      // resolveAuthorizedUser's KDoc for why this used to lock free users out after a single
-      // research call or a failed/timed-out attempt.
-      const quota = await checkGenerateQuota(authCheck.admin, authCheck.userId, authCheck.isPremium);
-      if (!quota.ok) {
-        return jsonResponse({ success: false, error: quota.error }, quota.status);
-      }
-
       const config = body?.config as GenerateConfig | undefined;
       if (!config || !Array.isArray(config.chapters) || config.chapters.length === 0) {
         return jsonResponse({ success: false, error: "Please set up at least one chapter first." }, 400);
