@@ -18,8 +18,7 @@
 //     own AI call — a 200-question mock test in one single AI call would be unreliably large/slow
 //     and would risk getting cut off mid-response; per-chapter batching also means one chapter's
 //     provider failure doesn't sink the whole test — see runGenerateBatch's partial-failure
-//     handling below. Every batch tries the same Groq -> OpenRouter -> Cerebras -> Gemini fallback
-//     chain generate-quiz-ai uses.
+//     handling below. Batches share a request deadline and can fall back across the configured AI providers.
 //
 // Important honesty note: the "research" phase is the AI's own trained knowledge of the named
 // exam, not a live web lookup — there's no search/browsing tool wired in here. For an exam whose
@@ -53,7 +52,7 @@ const CEREBRAS_URL = "https://api.cerebras.ai/v1/chat/completions";
 // Same models generate-quiz-ai uses (text-only path) — overridable via env vars, no code change needed.
 const DEFAULT_GROQ_TEXT_MODEL = "openai/gpt-oss-120b";
 const DEFAULT_OPENROUTER_TEXT_MODEL = "meta-llama/llama-3.3-70b-instruct";
-const DEFAULT_CEREBRAS_MODEL = "llama-3.3-70b";
+const DEFAULT_CEREBRAS_MODEL = "gpt-oss-120b";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -104,8 +103,16 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+function createFullTestAdmin(supabaseUrl: string, serviceRoleKey: string) {
+  return createClient(supabaseUrl, serviceRoleKey, {
+    global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(6_000) }) },
+  });
+}
+
+type FullTestAdmin = ReturnType<typeof createFullTestAdmin>;
+
 type AuthCheckResult =
-  | { ok: true; userId: string; isPremium: boolean; admin: ReturnType<typeof createClient> }
+  | { ok: true; userId: string; isPremium: boolean; admin: FullTestAdmin }
   | { ok: false; status: number; error: string };
 
 /** Auth + trial-expiry check only — shared by both phases. The daily "generate" quota is
@@ -127,7 +134,7 @@ async function resolveAuthorizedUser(
     return { ok: false, status: 401, error: "Please sign in and try again." };
   }
 
-  const admin = createClient(supabaseUrl, serviceRoleKey);
+  const admin = createFullTestAdmin(supabaseUrl, serviceRoleKey);
 
   const { data: userData, error: userError } = await admin.auth.getUser(jwt);
   if (userError || !userData?.user) {
@@ -156,7 +163,7 @@ async function resolveAuthorizedUser(
 /** Only called for the "generate" phase — checks the rolling 24h count without recording
  *  anything yet, so a request that turns out to fail never touched the quota. */
 async function checkGenerateQuota(
-  admin: ReturnType<typeof createClient>,
+  admin: FullTestAdmin,
   userId: string,
   isPremium: boolean,
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
@@ -185,7 +192,7 @@ async function checkGenerateQuota(
 /** Called only once a "generate" call has actually produced at least one question — a failed or
  *  fully-empty attempt (our own timeout, every provider down, etc.) must never cost the user their
  *  one daily try. */
-async function recordGenerateUsage(admin: ReturnType<typeof createClient>, userId: string, examName: string): Promise<void> {
+async function recordGenerateUsage(admin: FullTestAdmin, userId: string, examName: string): Promise<void> {
   const { error } = await admin.from("full_test_generation_log").insert({ user_id: userId, exam_name: examName });
   if (error) console.error("full_test_generation_log insert failed:", error);
 }
@@ -195,7 +202,7 @@ async function recordGenerateUsage(admin: ReturnType<typeof createClient>, userI
  *  instead of every attempt getting an identical, indistinguishable quiz title. Call BEFORE
  *  recordGenerateUsage for this generation (so the count doesn't include itself); the result is
  *  this generation's set number minus one. */
-async function countPriorGenerations(admin: ReturnType<typeof createClient>, userId: string, examName: string): Promise<number> {
+async function countPriorGenerations(admin: FullTestAdmin, userId: string, examName: string): Promise<number> {
   const { count, error } = await admin
     .from("full_test_generation_log")
     .select("id", { count: "exact", head: true })
@@ -206,21 +213,6 @@ async function countPriorGenerations(admin: ReturnType<typeof createClient>, use
     return 0;
   }
   return count ?? 0;
-}
-
-async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") {
-      throw new Error(`Request timed out after ${timeoutMs}ms`);
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 // Same "recover JSON even through a ```json fence" behavior as generate-quiz-ai — open-weight
@@ -239,43 +231,49 @@ interface ProviderKeys {
   openRouterKey?: string;
   cerebrasKey?: string;
   geminiKey?: string;
+  unavailable: Set<string>;
 }
 
-/** Text-only provider fallback chain, shared by both phases below — tries each configured
- *  provider in turn, returning the first one that produces a non-empty response; throws only if
- *  every configured provider failed.
- *
- *  Order is deliberately NOT the same as generate-quiz-ai's (Groq first there): production logs
- *  showed this feature's chapter fan-out — up to CHAPTER_CONCURRENCY calls at once, dozens per
- *  request — burning through Groq's shared-organization 8000 TPM/minute cap almost immediately,
- *  which is the same budget Quick Test's generate-quiz-ai draws from for its normal one-call-per-
- *  quiz usage. Trying Cerebras/OpenRouter first here means this bulk feature stops starving that
- *  shared Groq budget for everyone else, and only falls back to Groq (still ahead of Gemini, the
- *  slowest/last-resort option) when they're unavailable. */
-async function callWithFallback(
+class ProviderHttpError extends Error {
+  constructor(provider: string, readonly status: number) {
+    super(`${provider} HTTP ${status}`);
+  }
+}
+
+async function fetchProviderJson(url: string, init: RequestInit, timeoutMs: number, provider: string) {
+  // Leave the timeout armed while reading the body. A provider can send headers early and stall.
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  if (!res.ok) {
+    void res.body?.cancel().catch(() => undefined);
+    throw new ProviderHttpError(provider, res.status);
+  }
+  return res.json();
+}
+
+/** Try each configured provider until one produces a usable response. Cerebras and OpenRouter
+ * go first so bulk tests share less of Quick Test's Groq quota. */
+async function callWithFallback<T>(
   keys: ProviderKeys,
   prompt: string,
   maxOutputTokens: number,
-  // Optional: the "generate" phase's fan-out passes its EXECUTION_BUDGET_MS deadline here so a
-  // batch that's already burned through its earlier providers stops walking the rest of the chain
-  // once time's basically up, rather than always attempting a full fresh worst-case timeout on
-  // whatever's left (see generateChapter's KDoc for why that matters). "research" is a single
-  // call with no fan-out to protect against, so it just leaves this at the default (no deadline).
-  deadline: number = Infinity,
-): Promise<string> {
-  const attempts: Array<() => Promise<string>> = [];
+  deadline: number,
+  parse: (text: string) => T,
+): Promise<T> {
+  const attempts: Array<{ name: string; timeoutMs: number; call: (timeoutMs: number) => Promise<string> }> = [];
 
   if (keys.cerebrasKey) {
-    attempts.push(() => callChatCompletion(CEREBRAS_URL, keys.cerebrasKey!, Deno.env.get("CEREBRAS_MODEL") || DEFAULT_CEREBRAS_MODEL, prompt, maxOutputTokens, 20_000, "Cerebras"));
+    const configured = Deno.env.get("CEREBRAS_MODEL");
+    const model = !configured || configured === "llama-3.3-70b" ? DEFAULT_CEREBRAS_MODEL : configured;
+    attempts.push({ name: "Cerebras", timeoutMs: 20_000, call: timeout => callChatCompletion(CEREBRAS_URL, keys.cerebrasKey!, model, prompt, maxOutputTokens, timeout, "Cerebras") });
   }
   if (keys.openRouterKey) {
-    attempts.push(() => callChatCompletion(OPENROUTER_URL, keys.openRouterKey!, Deno.env.get("OPENROUTER_TEXT_MODEL") || DEFAULT_OPENROUTER_TEXT_MODEL, prompt, maxOutputTokens, 25_000, "OpenRouter"));
+    attempts.push({ name: "OpenRouter", timeoutMs: 25_000, call: timeout => callChatCompletion(OPENROUTER_URL, keys.openRouterKey!, Deno.env.get("OPENROUTER_TEXT_MODEL") || DEFAULT_OPENROUTER_TEXT_MODEL, prompt, maxOutputTokens, timeout, "OpenRouter") });
   }
   if (keys.groqKey) {
-    attempts.push(() => callChatCompletion(GROQ_URL, keys.groqKey!, Deno.env.get("GROQ_TEXT_MODEL") || DEFAULT_GROQ_TEXT_MODEL, prompt, maxOutputTokens, 20_000, "Groq"));
+    attempts.push({ name: "Groq", timeoutMs: 20_000, call: timeout => callChatCompletion(GROQ_URL, keys.groqKey!, Deno.env.get("GROQ_TEXT_MODEL") || DEFAULT_GROQ_TEXT_MODEL, prompt, maxOutputTokens, timeout, "Groq") });
   }
   if (keys.geminiKey) {
-    attempts.push(() => callGemini(keys.geminiKey!, prompt, maxOutputTokens, 45_000));
+    attempts.push({ name: "Gemini", timeoutMs: 45_000, call: timeout => callGemini(keys.geminiKey!, prompt, maxOutputTokens, timeout) });
   }
 
   if (attempts.length === 0) {
@@ -283,19 +281,19 @@ async function callWithFallback(
   }
 
   let lastError: unknown = null;
-  for (const [index, attempt] of attempts.entries()) {
-    // Always let the first attempt go regardless of the deadline — it hasn't spent any time yet.
-    // Only a RETRY onto the next provider after an earlier one already failed gets skipped once
-    // we're out of budget, since that next attempt could itself take up to its own full timeout.
-    if (index > 0 && Date.now() > deadline) {
-      console.error("Full-test provider fallback stopped early at the execution deadline — skipping remaining providers for this batch.");
-      break;
-    }
+  for (const attempt of attempts) {
+    const timeLeft = deadline - Date.now();
+    if (timeLeft <= 0) break;
+    if (keys.unavailable.has(attempt.name)) continue;
     try {
-      return await attempt();
+      return parse(await attempt.call(Math.min(attempt.timeoutMs, timeLeft)));
     } catch (err) {
       lastError = err;
-      console.error("Full-test provider attempt failed:", err instanceof Error ? err.message : err);
+      if (err instanceof ProviderHttpError && [401, 402, 403, 404].includes(err.status)) {
+        keys.unavailable.add(attempt.name);
+      }
+      console.error("Full-test provider attempt failed:", attempt.name,
+        err instanceof ProviderHttpError ? err.status : err instanceof Error ? err.name : "unexpected error");
     }
   }
   throw lastError instanceof Error ? lastError : new Error("Every AI provider failed.");
@@ -310,7 +308,7 @@ async function callChatCompletion(
   timeoutMs: number,
   providerName: string,
 ): Promise<string> {
-  const res = await fetchWithTimeout(
+  const data = await fetchProviderJson(
     url,
     {
       method: "POST",
@@ -324,19 +322,15 @@ async function callChatCompletion(
       }),
     },
     timeoutMs,
+    providerName,
   );
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`${providerName} HTTP ${res.status}: ${errText.slice(0, 300)}`);
-  }
-  const data = await res.json();
   const text = data?.choices?.[0]?.message?.content;
   if (typeof text !== "string" || !text.trim()) throw new Error(`${providerName} returned no content`);
   return text;
 }
 
 async function callGemini(apiKey: string, prompt: string, maxOutputTokens: number, timeoutMs: number): Promise<string> {
-  const res = await fetchWithTimeout(
+  const data = await fetchProviderJson(
     GEMINI_URL,
     {
       method: "POST",
@@ -347,13 +341,8 @@ async function callGemini(apiKey: string, prompt: string, maxOutputTokens: numbe
       }),
     },
     timeoutMs,
+    "Gemini",
   );
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    console.error("Gemini error:", res.status, errText);
-    throw new Error(`Gemini HTTP ${res.status}`);
-  }
-  const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) throw new Error("Gemini returned no content");
   return text;
@@ -422,16 +411,15 @@ function parseExamPattern(rawText: string): ExamPattern {
   return parsed as ExamPattern;
 }
 
-async function runResearch(examName: string, keys: ProviderKeys): Promise<ExamPattern> {
-  const raw = await callWithFallback(keys, buildResearchPrompt(examName), 4000);
-  return parseExamPattern(raw);
+async function runResearch(examName: string, keys: ProviderKeys, deadline: number): Promise<ExamPattern> {
+  return callWithFallback(keys, buildResearchPrompt(examName), 4000, deadline, parseExamPattern);
 }
 
 /** Checked BEFORE ever calling an AI provider — see supabase/sql/exam_patterns.sql. A hit here is
  *  instant, free, and can never fail with "high demand"; only an exam nobody's researched yet
  *  falls through to runResearch. Case-insensitive since the user can type any casing. */
 async function fetchCachedPattern(
-  admin: ReturnType<typeof createClient>,
+  admin: FullTestAdmin,
   examName: string,
 ): Promise<ExamPattern | null> {
   const { data, error } = await admin
@@ -458,7 +446,7 @@ async function fetchCachedPattern(
 /** Fire-and-forget cache write after a live AI research call, so the SAME exam name is never
  *  AI-researched twice. Never overwrites a hand-curated row (e.g. JEE Main's seed data) — only
  *  ever inserts, or updates a previous AI-generated cache entry for the same exam. */
-async function cacheAiResearchedPattern(admin: ReturnType<typeof createClient>, exam: ExamPattern): Promise<void> {
+async function cacheAiResearchedPattern(admin: FullTestAdmin, exam: ExamPattern): Promise<void> {
   const { data: existing } = await admin
     .from("exam_patterns")
     .select("source")
@@ -542,7 +530,7 @@ interface BankRow {
 }
 
 async function fetchBankQuestions(
-  admin: ReturnType<typeof createClient>,
+  admin: FullTestAdmin,
   examName: string,
   chapter: ChapterConfig,
   formats: string[],
@@ -601,7 +589,10 @@ function parseBatchQuestions(rawText: string): Array<Omit<GeneratedQuestion, "su
   if (!Array.isArray(parsed?.questions) || parsed.questions.length === 0) {
     throw new Error("Batch response had no questions");
   }
-  return parsed.questions;
+  const questions = parsed.questions.filter((question: { text?: unknown } | null) =>
+    typeof question?.text === "string" && question.text.trim());
+  if (!questions.length) throw new Error("Batch response had no usable questions");
+  return questions;
 }
 
 /** Splits one chapter's requested count into <= MAX_QUESTIONS_PER_BATCH chunks, generating each
@@ -627,7 +618,7 @@ async function generateChapter(
   chapter: ChapterConfig,
   formats: string[],
   keys: ProviderKeys,
-  admin: ReturnType<typeof createClient>,
+  admin: FullTestAdmin,
   deadline: number,
 ): Promise<{ questions: GeneratedQuestion[]; fullyFailed: boolean }> {
   // A chapter configured with 0 questions (e.g. the user zeroed it out in the config step) isn't
@@ -642,7 +633,6 @@ async function generateChapter(
   }
 
   const results: GeneratedQuestion[] = [...banked];
-  let anySucceeded = false;
   // Scale the remaining easy/medium/hard split down to just the shortfall the bank didn't cover,
   // in the same proportion as the chapter's original mix.
   const coverageRatio = (chapter.questionCount - banked.length) / chapter.questionCount;
@@ -652,18 +642,18 @@ async function generateChapter(
   let remainingMedium = Math.max(0, remaining - remainingEasy - remainingHard);
 
   while (remaining > 0) {
-    if (Date.now() > deadline) {
-      console.error(`Chapter "${chapter.chapter}" stopped early at the execution deadline with ${remaining} questions still unrequested (${results.length} already collected).`);
+    if (Date.now() >= deadline) {
+      console.info(`Full-test deadline reached with ${remaining} questions still unrequested in this chapter.`);
       break;
     }
     const batchCount = Math.min(MAX_QUESTIONS_PER_BATCH, remaining);
     // Proportionally slice this batch's difficulty mix off the chapter's remaining totals.
     const batchEasy = Math.min(remainingEasy, Math.round((remainingEasy / remaining) * batchCount));
-    const batchHard = Math.min(remainingHard, Math.round((remainingHard / remaining) * batchCount));
+    const batchHard = Math.min(batchCount - batchEasy, remainingHard, Math.round((remainingHard / remaining) * batchCount));
     const batchMedium = Math.max(0, batchCount - batchEasy - batchHard);
 
     try {
-      const raw = await callWithFallback(
+      const batchQuestions = await callWithFallback(
         keys,
         buildBatchPrompt(examName, chapter, batchCount, batchEasy, batchMedium, batchHard, formats),
         // Bumped from 1536 + batchCount*150 — that budget was too tight and several batches came
@@ -672,14 +662,13 @@ async function generateChapter(
         // model would have produced a valid answer given enough room.
         2048 + batchCount * 220,
         deadline,
+        parseBatchQuestions,
       );
-      const batchQuestions = parseBatchQuestions(raw);
-      for (const q of batchQuestions) {
+      for (const q of batchQuestions.slice(0, batchCount)) {
         results.push({ ...q, subject: chapter.subject, chapter: chapter.chapter });
       }
-      anySucceeded = true;
     } catch (err) {
-      console.error(`Chapter "${chapter.chapter}" batch of ${batchCount} failed:`, err instanceof Error ? err.message : err);
+      console.error(`Full-test batch of ${batchCount} failed:`, err instanceof Error ? err.name : "unexpected error");
       // This chunk is dropped — the rest of the chapter (and the rest of the test) still proceeds.
     }
 
@@ -691,7 +680,7 @@ async function generateChapter(
 
   // "Fully failed" means nothing at all came back for this chapter — banked questions alone
   // (even with a partially-failed AI shortfall) still count as a partial success, not a failure.
-  return { questions: results, fullyFailed: results.length === 0 && !anySucceeded };
+  return { questions: results, fullyFailed: results.length === 0 };
 }
 
 // A full test can mean dozens of chapters, each its own sequential-batch AI call with up to a
@@ -746,13 +735,12 @@ async function runGenerate(
   examName: string,
   config: GenerateConfig,
   keys: ProviderKeys,
-  admin: ReturnType<typeof createClient>,
+  admin: FullTestAdmin,
+  deadline: number,
 ): Promise<{ questions: GeneratedQuestion[]; failedChapters: string[] }> {
   const formats = config.formats.length > 0 ? config.formats : ["mcq"];
   const allQuestions: GeneratedQuestion[] = [];
   const failedChapters: string[] = [];
-  const deadline = Date.now() + EXECUTION_BUDGET_MS;
-
   const perChapter = await mapWithConcurrency(config.chapters, CHAPTER_CONCURRENCY, (chapter) => {
     if (Date.now() > deadline) {
       return Promise.resolve({ questions: [], fullyFailed: true });
@@ -776,12 +764,14 @@ Deno.serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  const deadline = Date.now() + EXECUTION_BUDGET_MS;
   try {
     const keys: ProviderKeys = {
       groqKey: Deno.env.get("GROQ_API_KEY") ?? undefined,
       openRouterKey: Deno.env.get("OPENROUTER_API_KEY") ?? undefined,
       cerebrasKey: Deno.env.get("CEREBRAS_API_KEY") ?? undefined,
       geminiKey: Deno.env.get("GEMINI_API_KEY") ?? undefined,
+      unavailable: new Set(),
     };
     if (!keys.groqKey && !keys.openRouterKey && !keys.cerebrasKey && !keys.geminiKey) {
       return jsonResponse({ success: false, error: "AI is not configured on the server." }, 500);
@@ -811,7 +801,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ success: true, phase: "research", exam: cached });
       }
       try {
-        const exam = await runResearch(examName, keys);
+        const exam = await runResearch(examName, keys, deadline);
         // Don't block the response on this — the user gets their result either way, and a failed
         // cache write just means this exam gets AI-researched again next time.
         cacheAiResearchedPattern(authCheck.admin, exam).catch((err) => console.error("cacheAiResearchedPattern failed:", err));
@@ -846,8 +836,11 @@ Deno.serve(async (req) => {
         return jsonResponse({ success: false, error: `Please request at most ${MAX_TOTAL_QUESTIONS} questions in one test.` }, 400);
       }
 
-      const { questions, failedChapters } = await runGenerate(examName, config, keys, authCheck.admin);
+      const { questions, failedChapters } = await runGenerate(examName, config, keys, authCheck.admin, deadline);
       if (questions.length === 0) {
+        if (Date.now() >= deadline) {
+          return jsonResponse({ success: false, error: "Full Test ran out of time. Try again with fewer questions or chapters." }, 504);
+        }
         return jsonResponse({ success: false, error: "We're facing high demand. Please try again." }, 502);
       }
 
