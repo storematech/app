@@ -2,8 +2,8 @@
 //
 // Backend for the AI Quiz screen's second mode, "Full Test" — as opposed to the existing "Quick
 // Test" (generate-quiz-ai), which takes one prompt/attachment and returns a handful of questions,
-// this replicates an actual competitive exam's structure. Two phases, one function (picked via the
-// request body's "phase" field), called in sequence by the client:
+// this builds practice tests around the structure of named exams. The client selects the phase:
+//  "discover" — suggest exam names for the selected country.
 //
 //  1. "research" — given just an exam name (e.g. "NEET UG", "SSC-CGL"), asks the AI for that
 //     exam's real-world structure: total questions/marks/duration, question types, negative
@@ -28,10 +28,12 @@
 // Generation is available to signed-in teachers. Successful runs are recorded for the Set number.
 //
 // Request body:
-//   { "phase": "research", "examName": string }
-//   | { "phase": "generate", "examName": string, "config": GenerateConfig }
+//   { "phase": "discover", "countryCode": string }
+//   | { "phase": "research", "examName": string, "countryCode"?: string }
+//   | { "phase": "generate", "examName": string, "countryCode"?: string, "config": GenerateConfig }
 // Response body:
-//   { "success": true, "phase": "research", "exam": ExamPattern }
+//   { "success": true, "phase": "discover", "suggestions": ExamSuggestion[] }
+//   | { "success": true, "phase": "research", "exam": ExamPattern }
 //   | { "success": true, "phase": "generate", "quizTitle": string, "questions": GeneratedQuestion[],
 //       "failedChapters"?: string[] }
 //   | { "success": false, "error": string }
@@ -124,7 +126,7 @@ async function countPriorGenerations(admin: FullTestAdmin, userId: string, examN
     .from("full_test_generation_log")
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
-    .ilike("exam_name", examName);
+    .ilike("exam_name", exactCaseInsensitive(examName));
   if (error) {
     console.error("full_test_generation_log set-count failed:", error);
     return 0;
@@ -267,8 +269,50 @@ async function callGemini(apiKey: string, prompt: string, maxOutputTokens: numbe
 
 // ---- Phase 1: research ------------------------------------------------------------------------
 
-function buildResearchPrompt(examName: string): string {
-  return `You are an expert on Indian competitive/entrance exams. Describe the real, actual exam pattern for: "${examName}".
+const regionNames = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
+type ExamCountry = { code: string; name: string };
+type ExamContext = { name: string; country: ExamCountry };
+type ExamSuggestion = { name: string; category: "exam_prep" | "job_prep" | "schools" };
+const suggestionCategories = new Set<ExamSuggestion["category"]>(["exam_prep", "job_prep", "schools"]);
+
+function readExamCountry(value: unknown): ExamCountry | undefined {
+  // Clients predating country selection use the original Indian catalog and caches.
+  const code = value === undefined ? "IN" : value;
+  if (typeof code !== "string" || !/^[A-Z]{2}$/.test(code)) return;
+  const name = regionNames.of(code);
+  if (name) return { code, name };
+}
+
+function examStorageKey({ name, country }: ExamContext) {
+  return country.code === "IN" ? name : `[${country.code}] ${name}`;
+}
+
+function exactCaseInsensitive(value: string) {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
+function parseExamSuggestions(text: string): ExamSuggestion[] {
+  const { suggestions } = JSON.parse(extractJsonObject(text));
+  if (!Array.isArray(suggestions)) throw new Error("Exam suggestions missing");
+  const seen = new Set<string>();
+  return suggestions.flatMap((item): ExamSuggestion[] => {
+    const name = typeof item?.name === "string" ? item.name.trim() : "";
+    const category = item?.category as ExamSuggestion["category"];
+    const key = name.toLowerCase();
+    if (!name || name.length > 120 || !suggestionCategories.has(category) || seen.has(key)) return [];
+    seen.add(key);
+    return [{ name, category }];
+  }).slice(0, 15);
+}
+
+function discoverExams(country: ExamCountry, keys: ProviderKeys, deadline: number) {
+  const prompt = `List widely recognized exams run in ${country.name} (${country.code}). Use official exam names and include the relevant board or institution where the name alone would be ambiguous. Include up to five per category: exam_prep for admissions and professional qualification, job_prep for recruitment, schools for standardized school assessments. Include only exams you know exist in that country. An empty list is valid when local examinations are unknown. Return JSON {"suggestions":[{"name":"Exam name","category":"exam_prep"}]}.`;
+  return callWithFallback(keys, prompt, 1400, deadline, parseExamSuggestions);
+}
+
+function buildResearchPrompt(exam: ExamContext): string {
+  return `Describe the practice-test structure for the named examination in ${exam.country.name} (${exam.country.code}). Exam name: ${JSON.stringify(exam.name)}.
+Use the selected country's boards, curriculum, and exam conventions. For an ambiguous name, select the relevant exam in that country. Do not substitute an exam with the same acronym from another country.
 
 Include:
 - Total number of questions, total marks, and duration in minutes.
@@ -328,8 +372,8 @@ function parseExamPattern(rawText: string): ExamPattern {
   return parsed as ExamPattern;
 }
 
-async function runResearch(examName: string, keys: ProviderKeys, deadline: number): Promise<ExamPattern> {
-  return callWithFallback(keys, buildResearchPrompt(examName), 4000, deadline, parseExamPattern);
+async function runResearch(exam: ExamContext, keys: ProviderKeys, deadline: number): Promise<ExamPattern> {
+  return callWithFallback(keys, buildResearchPrompt(exam), 4000, deadline, parseExamPattern);
 }
 
 /** Checked BEFORE ever calling an AI provider — see supabase/sql/exam_patterns.sql. A hit here is
@@ -342,7 +386,7 @@ async function fetchCachedPattern(
   const { data, error } = await admin
     .from("exam_patterns")
     .select("exam_name, total_questions, total_marks, duration_minutes, question_types, negative_marking, subjects")
-    .ilike("exam_name", examName)
+    .ilike("exam_name", exactCaseInsensitive(examName))
     .maybeSingle();
   if (error) {
     console.error("exam_patterns lookup failed:", error);
@@ -350,7 +394,7 @@ async function fetchCachedPattern(
   }
   if (!data) return null;
   return {
-    examName: data.exam_name,
+    examName: data.exam_name.replace(/^\[[A-Z]{2}\] /, ""),
     totalQuestions: data.total_questions,
     totalMarks: data.total_marks,
     durationMinutes: data.duration_minutes,
@@ -363,17 +407,17 @@ async function fetchCachedPattern(
 /** Fire-and-forget cache write after a live AI research call, so the SAME exam name is never
  *  AI-researched twice. Never overwrites a hand-curated row (e.g. JEE Main's seed data) — only
  *  ever inserts, or updates a previous AI-generated cache entry for the same exam. */
-async function cacheAiResearchedPattern(admin: FullTestAdmin, exam: ExamPattern): Promise<void> {
+async function cacheAiResearchedPattern(admin: FullTestAdmin, storageKey: string, exam: ExamPattern): Promise<void> {
   const { data: existing } = await admin
     .from("exam_patterns")
     .select("source")
-    .ilike("exam_name", exam.examName)
+    .ilike("exam_name", exactCaseInsensitive(storageKey))
     .maybeSingle();
   if (existing?.source === "curated") return;
 
   const { error } = await admin.from("exam_patterns").upsert(
     {
-      exam_name: exam.examName,
+      exam_name: storageKey,
       total_questions: exam.totalQuestions,
       total_marks: exam.totalMarks,
       duration_minutes: exam.durationMinutes,
@@ -455,7 +499,7 @@ async function fetchBankQuestions(
   const { data, error } = await admin
     .from("exam_question_bank")
     .select("subject, chapter, difficulty, format, text, options, numerical_answer, explanation")
-    .ilike("exam_name", examName)
+    .ilike("exam_name", exactCaseInsensitive(examName))
     .eq("subject", chapter.subject)
     .eq("chapter", chapter.chapter)
     .in("format", formats);
@@ -477,7 +521,7 @@ async function fetchBankQuestions(
 }
 
 function buildBatchPrompt(
-  examName: string,
+  exam: ExamContext,
   chapter: ChapterConfig,
   batchCount: number,
   easyCount: number,
@@ -485,7 +529,7 @@ function buildBatchPrompt(
   hardCount: number,
   formats: string[],
 ): string {
-  return `You are generating practice questions for "${examName}", subject "${chapter.subject}", chapter "${chapter.chapter}".
+  return `You are generating practice questions for ${JSON.stringify(exam.name)} in ${exam.country.name} (${exam.country.code}), subject ${JSON.stringify(chapter.subject)}, chapter ${JSON.stringify(chapter.chapter)}. Follow the selected country’s syllabus and exam conventions.
 
 Generate exactly ${batchCount} questions that match this exam's real style and difficulty level for this chapter:
 - ${easyCount} easy, ${mediumCount} medium, ${hardCount} hard.
@@ -531,7 +575,7 @@ function parseBatchQuestions(rawText: string): Array<Omit<GeneratedQuestion, "su
  *  already has, so a single slow chapter can never sink questions every other chapter already
  *  generated. */
 async function generateChapter(
-  examName: string,
+  exam: ExamContext,
   chapter: ChapterConfig,
   formats: string[],
   keys: ProviderKeys,
@@ -544,7 +588,7 @@ async function generateChapter(
     return { questions: [], fullyFailed: false };
   }
 
-  const banked = (await fetchBankQuestions(admin, examName, chapter, formats)).slice(0, chapter.questionCount);
+  const banked = (await fetchBankQuestions(admin, examStorageKey(exam), chapter, formats)).slice(0, chapter.questionCount);
   if (banked.length >= chapter.questionCount) {
     return { questions: banked, fullyFailed: false };
   }
@@ -572,7 +616,7 @@ async function generateChapter(
     try {
       const batchQuestions = await callWithFallback(
         keys,
-        buildBatchPrompt(examName, chapter, batchCount, batchEasy, batchMedium, batchHard, formats),
+        buildBatchPrompt(exam, chapter, batchCount, batchEasy, batchMedium, batchHard, formats),
         // Bumped from 1536 + batchCount*150 — that budget was too tight and several batches came
         // back as "max completion tokens reached before generating a valid document" (a truncated,
         // unparseable JSON body from Groq), silently dropping the whole batch even though the
@@ -649,7 +693,7 @@ async function mapWithConcurrency<T, R>(items: T[], concurrency: number, fn: (it
 const EXECUTION_BUDGET_MS = 110_000;
 
 async function runGenerate(
-  examName: string,
+  exam: ExamContext,
   config: GenerateConfig,
   keys: ProviderKeys,
   admin: FullTestAdmin,
@@ -662,7 +706,7 @@ async function runGenerate(
     if (Date.now() > deadline) {
       return Promise.resolve({ questions: [], fullyFailed: true });
     }
-    return generateChapter(examName, chapter, formats, keys, admin, deadline);
+    return generateChapter(exam, chapter, formats, keys, admin, deadline);
   });
 
   config.chapters.forEach((chapter, i) => {
@@ -707,21 +751,36 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => null);
     const phase = body?.phase;
-    const examName = typeof body?.examName === "string" ? body.examName.trim() : "";
-    if (!examName) {
-      return jsonResponse({ success: false, error: "Please choose an exam first." }, 400);
+    const country = readExamCountry(body?.countryCode);
+    if (!country) return jsonResponse({ success: false, error: "Please select a country." }, 400);
+
+    if (phase === "discover") {
+      try {
+        const suggestions = await discoverExams(country, keys, deadline);
+        return jsonResponse({ success: true, phase, suggestions });
+      } catch (err) {
+        console.error("Full-test exam discovery failed:", err instanceof Error ? err.message : err);
+        return jsonResponse({ success: false, error: "Could not load exam suggestions. Enter an exam name or try again." }, 502);
+      }
     }
 
+    const examName = typeof body?.examName === "string" ? body.examName.trim() : "";
+    if (!examName || examName.length > 160) {
+      return jsonResponse({ success: false, error: "Enter an exam name of up to 160 characters." }, 400);
+    }
+    const examContext = { name: examName, country };
+    const storageKey = examStorageKey(examContext);
+
     if (phase === "research") {
-      const cached = await fetchCachedPattern(authCheck.admin, examName);
+      const cached = await fetchCachedPattern(authCheck.admin, storageKey);
       if (cached) {
         return jsonResponse({ success: true, phase: "research", exam: cached });
       }
       try {
-        const exam = await runResearch(examName, keys, deadline);
+        const exam = await runResearch(examContext, keys, deadline);
         // Don't block the response on this — the user gets their result either way, and a failed
         // cache write just means this exam gets AI-researched again next time.
-        cacheAiResearchedPattern(authCheck.admin, exam).catch((err) => console.error("cacheAiResearchedPattern failed:", err));
+        cacheAiResearchedPattern(authCheck.admin, storageKey, exam).catch((err) => console.error("cacheAiResearchedPattern failed:", err));
         return jsonResponse({ success: true, phase: "research", exam });
       } catch (err) {
         console.error("Full-test research failed:", err instanceof Error ? err.message : err);
@@ -745,7 +804,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ success: false, error: `Please request at most ${MAX_TOTAL_QUESTIONS} questions in one test.` }, 400);
       }
 
-      const { questions, failedChapters } = await runGenerate(examName, config, keys, authCheck.admin, deadline);
+      const { questions, failedChapters } = await runGenerate(examContext, config, keys, authCheck.admin, deadline);
       if (questions.length === 0) {
         if (Date.now() >= deadline) {
           return jsonResponse({ success: false, error: "Full Test ran out of time. Try again with fewer questions or chapters." }, 504);
@@ -755,9 +814,9 @@ Deno.serve(async (req) => {
 
       // Counted BEFORE recordGenerateUsage inserts this generation's own row, so "Set N" reflects
       // this attempt correctly (1st successful generation of this exam -> Set 1, and so on).
-      const priorCount = await countPriorGenerations(authCheck.admin, authCheck.userId, examName);
+      const priorCount = await countPriorGenerations(authCheck.admin, authCheck.userId, storageKey);
       const setNumber = priorCount + 1;
-      await recordGenerateUsage(authCheck.admin, authCheck.userId, examName);
+      await recordGenerateUsage(authCheck.admin, authCheck.userId, storageKey);
 
       return jsonResponse({
         success: true,
