@@ -39,7 +39,8 @@ data class Question(
     val negativePoints: Double,
     val imageUrl: String?,
     val isUngraded: Boolean,
-    val createdAt: String?
+    val createdAt: String?,
+    val showAnswerImmediately: Boolean = false
 ) {
     val correctOptionId: String? get() = options.firstOrNull { it.isCorrect }?.id
     val correctOptionIds: List<String> get() = options.filter { it.isCorrect }.map { it.id }
@@ -58,7 +59,8 @@ fun QuestionDto.toDomain(): Question = Question(
     negativePoints = negativePoints ?: 0.0,
     imageUrl = imageUrl,
     isUngraded = isUngraded ?: false,
-    createdAt = createdAt
+    createdAt = createdAt,
+    showAnswerImmediately = showAnswerImmediately ?: false
 )
 
 fun OptionDto.toDomain(): QuestionOption = QuestionOption(

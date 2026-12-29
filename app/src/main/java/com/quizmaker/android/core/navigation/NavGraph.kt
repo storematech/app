@@ -1,6 +1,7 @@
 package com.quizmaker.android.core.navigation
 
 import android.app.Activity
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,8 +42,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,7 +67,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import androidx.navigation.navDeepLink
 import com.quizmaker.android.core.analytics.AnalyticsViewModel
 import com.quizmaker.android.core.theme.BrandIndigo
 import com.quizmaker.android.core.theme.BrandIndigoDark
@@ -73,7 +76,7 @@ import com.quizmaker.android.core.theme.TextSecondary
 import com.quizmaker.android.ui.aiquiz.AiQuizScreen
 import com.quizmaker.android.ui.appintro.AppIntroScreen
 import com.quizmaker.android.ui.businesscard.BusinessCardScreen
-import com.quizmaker.android.ui.certificate.CertificateDesignerScreen
+import com.quizmaker.android.ui.studio.CertificateTemplatesScreen
 import com.quizmaker.android.ui.fulltest.FullTestScreen
 import com.quizmaker.android.ui.auth.CollectPhoneScreen
 import com.quizmaker.android.ui.auth.ForgotPasswordScreen
@@ -116,7 +119,16 @@ import com.quizmaker.android.ui.learnerapp.LearnerAppScreen
 import com.quizmaker.android.ui.manualmarking.ManualMarkingScreen
 import com.quizmaker.android.ui.masterpaper.MasterPaperScreen
 import com.quizmaker.android.ui.more.MoreScreen
-import com.quizmaker.android.ui.omr.OmrScanScreen
+import com.quizmaker.android.ui.studio.AiMarkingScreen
+import com.quizmaker.android.ui.studio.AssignmentStudioScreen
+import com.quizmaker.android.ui.studio.CourseBuilderScreen
+import com.quizmaker.android.ui.studio.LiveQuizzesScreen
+import com.quizmaker.android.ui.studio.TeacherInvitationsScreen
+import com.quizmaker.android.ui.studio.GamesScreen
+import com.quizmaker.android.ui.studio.AiQuestionImportScreen
+import com.quizmaker.android.ui.studio.QuestionPaperScannerSheet
+import com.quizmaker.android.ui.studio.FlashcardsScreen
+import com.quizmaker.android.ui.studio.PptMakerScreen
 import com.quizmaker.android.ui.notifications.NotificationPermissionScreen
 import com.quizmaker.android.ui.offlineexam.CreateOfflineExamScreen
 import com.quizmaker.android.ui.offlineexam.OfflineExamListScreen
@@ -154,7 +166,7 @@ private fun SessionGate.toRoute(): String = when (this) {
     // destination that screen's "Start Journey" button used to send a brand-new user to.
     SessionGate.TRIAL_JUST_STARTED -> Screen.AiQuiz.createRoute()
     SessionGate.TRIAL_ENDED -> Screen.TrialEnded.route
-    SessionGate.LOGGED_IN, SessionGate.LOGGED_OUT, SessionGate.LOADING -> Screen.Dashboard.route
+    SessionGate.LOGGED_IN, SessionGate.LOGGED_OUT, SessionGate.LOADING, SessionGate.CONNECTING -> Screen.Dashboard.route
 }
 
 // [route] is the destination's route *pattern* (used to detect the active tab); [navigateRoute]
@@ -169,8 +181,8 @@ private data class BottomTab(
 )
 
 private val bottomTabs = listOf(
-    BottomTab(Screen.AiQuiz.route, "AI", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, navigateRoute = Screen.AiQuiz.createRoute()),
     BottomTab(Screen.Dashboard.route, "Dashboard", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
+    BottomTab(Screen.AiQuiz.route, "AI", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, navigateRoute = Screen.AiQuiz.createRoute()),
     BottomTab(Screen.QuizList.route, "Quizzes", Icons.AutoMirrored.Filled.Article, Icons.AutoMirrored.Outlined.Article),
     BottomTab(Screen.Questions.route, "Questions", Icons.Filled.Quiz, Icons.Outlined.Quiz),
     BottomTab(Screen.More.route, "More", Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz)
@@ -180,13 +192,27 @@ private val bottomTabs = listOf(
 fun QuizMakerNavGraph(
     navController: NavHostController = rememberNavController(),
     pendingResponseId: String? = null,
-    onConsumedPendingResponse: () -> Unit = {}
+    onConsumedPendingResponse: () -> Unit = {},
+    pendingQuizShareId: String? = null,
+    onConsumedQuizShareLink: () -> Unit = {},
+    pendingFlashcardShareId: String? = null,
+    onConsumedFlashcardShareLink: () -> Unit = {}
 ) {
     val sessionViewModel: SessionViewModel = hiltViewModel()
     val analyticsViewModel: AnalyticsViewModel = hiltViewModel()
     val gate by sessionViewModel.gate.collectAsState()
     val sessionStatus by sessionViewModel.sessionStatus.collectAsState()
 
+    val online by sessionViewModel.online.collectAsState()
+    val connectionMessage = when {
+        !online -> "No internet connection"
+        sessionStatus is SessionStatus.RefreshFailure -> "Unable to connect. Retrying…"
+        else -> null
+    }
+    if (gate == SessionGate.CONNECTING) {
+        AppLoadingScreen(connectionMessage ?: "Slow connection. Checking your session…")
+        return
+    }
     if (gate == SessionGate.LOADING) {
         AppLoadingScreen()
         return
@@ -233,13 +259,31 @@ fun QuizMakerNavGraph(
         }
     }
 
+    LaunchedEffect(pendingQuizShareId) {
+        if (pendingQuizShareId != null) {
+            navController.navigate(Screen.TakeQuiz.createRoute(pendingQuizShareId))
+            onConsumedQuizShareLink()
+        }
+    }
+
     // gate was decided atomically (in the same coroutine step as the sessionStatus read below),
     // so this can't disagree with sessionStatus the way two independently-updating StateFlows could.
+    LaunchedEffect(pendingFlashcardShareId) {
+        if (pendingFlashcardShareId != null) {
+            navController.navigate(Screen.StudyFlashcards.createRoute(pendingFlashcardShareId))
+            onConsumedFlashcardShareLink()
+        }
+    }
+
     val startDestination = if (gate == SessionGate.LOGGED_OUT) Screen.Login.route else gate.toRoute()
 
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
     val showBottomBar = bottomTabs.any { it.route == currentRoute }
+    val guideOwner = if (gate == SessionGate.LOGGED_IN) sessionViewModel.guideOwner() else null
+    var guideExpanded by androidx.compose.runtime.saveable.rememberSaveable(guideOwner) { mutableStateOf(false) }
+    var guideCreateHint by remember { mutableStateOf("create") }
+    var guideAiHint by remember { mutableStateOf("ai") }
     val isDashboard = currentRoute == Screen.Dashboard.route
 
     // One spot covers every screen's screen_view instead of each screen self-reporting — the raw
@@ -267,8 +311,20 @@ fun QuizMakerNavGraph(
 
     Scaffold(
         bottomBar = {
-            if (showBottomBar) {
-                YunoBottomBar(navController = navController, currentRoute = currentRoute)
+            Column {
+                if (connectionMessage != null) {
+                    Text(
+                        text = connectionMessage,
+                        color = Color.White,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().background(BrandIndigoDark)
+                            .then(if (showBottomBar) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+                            .padding(8.dp)
+                    )
+                }
+                if (showBottomBar) {
+                    YunoBottomBar(navController = navController, currentRoute = currentRoute)
+                }
             }
         },
         // Deliberately excludes the top inset: reserving it here would push every screen's
@@ -279,7 +335,11 @@ fun QuizMakerNavGraph(
         // nav bar / system gesture bar.
         contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
     ) { innerPadding ->
-        val contentModifier = if (showBottomBar) Modifier.padding(innerPadding) else Modifier
+        val contentModifier = when {
+            showBottomBar -> Modifier.padding(innerPadding)
+            connectionMessage != null -> Modifier.padding(bottom = innerPadding.calculateBottomPadding())
+            else -> Modifier
+        }
 
         Box(modifier = Modifier.fillMaxSize()) {
         NavHost(navController = navController, startDestination = startDestination, modifier = contentModifier) {
@@ -359,6 +419,8 @@ fun QuizMakerNavGraph(
                 arguments = listOf(navArgument("source") { type = NavType.StringType; defaultValue = "" })
             ) {
                 AiQuizScreen(
+                    guideExpanded = guideExpanded,
+                    onGuideHint = { guideAiHint = it },
                     onNavigateToCreateQuiz = { ids, title ->
                         navController.navigate(Screen.CreateQuiz.createRoute(ids, title))
                     },
@@ -373,16 +435,14 @@ fun QuizMakerNavGraph(
                         navController.navigate(Screen.CreateQuiz.createRoute(ids, title))
                     },
                     onNavigateBack = { navController.popBackStack() },
-                    onOpenPricing = { navController.navigate(Screen.Pricing.route) },
                     onNavigateToQuizList = { navController.navigate(Screen.QuizList.route) },
                     onOpenQuiz = { quizId -> navController.navigate(Screen.QuizDetailView.createRoute(quizId)) }
                 )
             }
             composable(Screen.Dashboard.route) {
-                val learnersIntroViewModel: LearnersIntroViewModel = hiltViewModel()
                 val classesIntroViewModel: ClassesIntroViewModel = hiltViewModel()
-                val toolsIntroViewModel: ToolsIntroViewModel = hiltViewModel()
                 val scope = rememberCoroutineScope()
+                var showScanner by rememberSaveable { mutableStateOf(false) }
                 DashboardScreen(
                     onOpenResponse = { responseId -> navController.navigate(Screen.ResponseDetail.createRoute(responseId)) },
                     onOpenQuizzes = {
@@ -394,12 +454,8 @@ fun QuizMakerNavGraph(
                     },
                     onOpenQuiz = { quizId -> navController.navigate(Screen.QuizDetailView.createRoute(quizId)) },
                     onCreateQuiz = { navController.navigate(Screen.CreateQuiz.createRoute()) },
-                    onOpenTools = {
-                        scope.launch {
-                            val destination = if (toolsIntroViewModel.shouldShowIntro()) Screen.ToolsIntro.route else Screen.Tools.route
-                            navController.navigate(destination)
-                        }
-                    },
+                    onOpenPptMaker = { navController.navigate(Screen.PptMaker.route) },
+                    onLaunchPaidTest = { navController.navigate(Screen.PaidTests.route) },
                     onOpenClasses = {
                         scope.launch {
                             val destination = if (classesIntroViewModel.shouldShowIntro()) Screen.ClassesIntro.route else Screen.Classes.route
@@ -415,19 +471,29 @@ fun QuizMakerNavGraph(
                     },
                     onOpenResponses = { navController.navigate(Screen.Responses.route) },
                     onOpenReportedQuestions = { navController.navigate(Screen.ReportedQuestions.route) },
-                    onOpenLearners = {
-                        scope.launch {
-                            val destination = if (learnersIntroViewModel.shouldShowIntro()) Screen.LearnersIntro.route else Screen.Learners.route
-                            navController.navigate(destination)
-                        }
-                    },
+                    onOpenAssignments = { navController.navigate(Screen.Assignments.route) },
                     onOpenPricing = { navController.navigate(Screen.Pricing.route) },
                     onOpenFeatureTour = { navController.navigate(Screen.FeatureTour.route) },
-                    onOpenOmrScan = { quizId -> navController.navigate(Screen.OmrScan.createRoute(quizId)) },
-                    onOpenOfflineExamList = { navController.navigate(Screen.OfflineExamList.route) },
+                    onOpenScanner = { showScanner = true },
+                    onOpenAiMarking = { navController.navigate(Screen.AiMarking.route) },
                     onOpenCertificateDesigner = { navController.navigate(Screen.CertificateDesigner.route) },
-                    onOpenLearnerApp = { navController.navigate(Screen.LearnerApp.route) }
+                    onOpenFlashcards = { navController.navigate(Screen.Flashcards.route) },
+                    onOpenCourses = { navController.navigate(Screen.CourseBuilder.route) },
+                    onOpenLiveQuizzes = { navController.navigate(Screen.LiveQuizzes.route) },
+                    onOpenTeachers = { navController.navigate(Screen.TeacherInvitations.route) },
+                    onOpenGames = { navController.navigate(Screen.Games.route) },
+                    onOpenAiImport = { navController.navigate(Screen.AiQuestionImport.route) }
                 )
+                if (showScanner) {
+                    QuestionPaperScannerSheet(
+                        onDismiss = { showScanner = false },
+                        onImport = { pages ->
+                            showScanner = false
+                            navController.navigate(Screen.AiQuestionImport.route)
+                            navController.currentBackStackEntry?.savedStateHandle?.set("scannedPages", ArrayList(pages))
+                        }
+                    )
+                }
             }
             composable(Screen.Responses.route) {
                 ResponsesScreen(
@@ -457,6 +523,48 @@ fun QuizMakerNavGraph(
                     onCreateQuizFromSelection = { ids -> navController.navigate(Screen.CreateQuiz.createRoute(ids)) },
                     onOpenPricing = { navController.navigate(Screen.Pricing.route) }
                 )
+            }
+            composable(Screen.PptMaker.route) { PptMakerScreen(back = { navController.popBackStack() }) }
+            composable(Screen.AiMarking.route) { AiMarkingScreen(back = { navController.popBackStack() }) }
+            composable(Screen.Assignments.route) { AssignmentStudioScreen(back = { navController.popBackStack() }) }
+            composable(Screen.CourseBuilder.route) { CourseBuilderScreen(back = { navController.popBackStack() }) }
+            composable(Screen.LiveQuizzes.route) {
+                LiveQuizzesScreen(
+                    back = { navController.popBackStack() },
+                    onCreate = { navController.navigate(Screen.CreateQuiz.createRoute(live = true)) }
+                )
+            }
+            composable(
+                route = Screen.LiveQuizHost.route,
+                arguments = listOf(navArgument("liveQuizId") { type = NavType.StringType })
+            ) { entry ->
+                LiveQuizzesScreen(
+                    back = { navController.popBackStack() },
+                    initialQuizId = checkNotNull(entry.arguments?.getString("liveQuizId"))
+                )
+            }
+            composable(Screen.TeacherInvitations.route) { TeacherInvitationsScreen(back = { navController.popBackStack() }) }
+            composable(Screen.PaidTests.route) { entry ->
+                val createdQuiz by entry.savedStateHandle.getStateFlow<String?>("createdSeriesQuiz", null).collectAsState()
+                com.quizmaker.android.ui.studio.PaidTestsScreen(
+                    createdQuizId = createdQuiz,
+                    onQuizHandled = { entry.savedStateHandle["createdSeriesQuiz"] = null as String? },
+                    onCreateQuiz = { navController.navigate(Screen.CreateQuiz.createRoute()) },
+                    onCreateWithAi = { navController.navigate(Screen.AiQuiz.createRoute(source = "paid_tests")) },
+                    onOpenPricing = { navController.navigate(Screen.Pricing.route) },
+                    back = { navController.popBackStack() }
+                )
+            }
+            composable(Screen.Games.route) { GamesScreen(back = { navController.popBackStack() }) }
+            composable(Screen.AiQuestionImport.route) { entry ->
+                AiQuestionImportScreen(
+                    back = { navController.popBackStack() },
+                    initialScans = entry.savedStateHandle.get<ArrayList<Uri>>("scannedPages").orEmpty(),
+                    onExcel = { navController.navigate(Screen.ImportQuestions.route) })
+            }
+            composable(Screen.Flashcards.route) { FlashcardsScreen(back = { navController.popBackStack() }) }
+            composable(Screen.StudyFlashcards.route, listOf(navArgument("shareId") { type = NavType.StringType })) { entry ->
+                FlashcardsScreen(back = { navController.popBackStack() }, shareId = entry.arguments?.getString("shareId"))
             }
             composable(Screen.More.route) {
                 val toolsIntroViewModel: ToolsIntroViewModel = hiltViewModel()
@@ -511,7 +619,8 @@ fun QuizMakerNavGraph(
             composable(Screen.Classes.route) {
                 ClassListScreen(
                     onNavigateBack = { navController.popBackStack() },
-                    onOpenClass = { classId -> navController.navigate(Screen.ClassDashboard.createRoute(classId)) }
+                    onOpenClass = { classId -> navController.navigate(Screen.ClassDashboard.createRoute(classId)) },
+                    onLinkQuizzes = { classId -> navController.navigate(Screen.ClassDashboard.createRoute(classId, linkQuizzes = true)) }
                 )
             }
             composable(Screen.LearnersIntro.route) {
@@ -702,14 +811,28 @@ fun QuizMakerNavGraph(
                 route = Screen.CreateQuiz.route,
                 arguments = listOf(
                     navArgument("preselectedIds") { type = NavType.StringType; defaultValue = "" },
-                    navArgument("prefilledTitle") { type = NavType.StringType; defaultValue = "" }
+                    navArgument("prefilledTitle") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("live") { type = NavType.BoolType; defaultValue = false }
                 )
-            ) {
+            ) { entry ->
                 CreateQuizScreen(
+                    onGuideStep = { guideCreateHint = it },
                     onNavigateBack = { navController.popBackStack() },
                     onQuizCreated = { quizId ->
-                        navController.navigate(Screen.QuizCreated.createRoute(quizId)) {
-                            popUpTo(Screen.Dashboard.route)
+                        val previous = navController.previousBackStackEntry
+                        val fromSeries = previous?.destination?.route == Screen.PaidTests.route ||
+                            (previous?.destination?.route == Screen.AiQuiz.route && previous.arguments?.getString("source") == "paid_tests")
+                        if (fromSeries) {
+                            navController.getBackStackEntry(Screen.PaidTests.route).savedStateHandle["createdSeriesQuiz"] = quizId
+                            navController.popBackStack(Screen.PaidTests.route, inclusive = false)
+                        } else if (entry.arguments?.getBoolean("live") == true) {
+                            navController.navigate(Screen.LiveQuizHost.createRoute(quizId)) {
+                                popUpTo(Screen.CreateQuiz.route) { inclusive = true }
+                            }
+                        } else {
+                            navController.navigate(Screen.QuizCreated.createRoute(quizId)) {
+                                popUpTo(Screen.Dashboard.route)
+                            }
                         }
                     },
                     onOpenPricing = { navController.navigate(Screen.Pricing.route) }
@@ -720,18 +843,12 @@ fun QuizMakerNavGraph(
                 arguments = listOf(navArgument("quizId") { type = NavType.StringType })
             ) {
                 QuizCreatedScreen(
-                    onDone = {
-                        // Explicitly the Quizzes tab (not just "back", which used to land on
-                        // Dashboard). Pops QuizCreated off for good via popUpTo(itself,
-                        // inclusive) rather than the bottom nav bar's saveState=true pattern —
-                        // that saveState call shares its anchor (the graph's start destination)
-                        // with every bottom-tab click, so QuizCreated's back-stack entry was
-                        // getting stashed in the same saved-state slot and could later be
-                        // resurrected by an unrelated tab switch's restoreState=true.
-                        navController.navigate(Screen.QuizList.route) {
-                            popUpTo(Screen.QuizCreated.route) { inclusive = true }
-                            launchSingleTop = true
-                            restoreState = true
+                    onDashboard = {
+                        if (!navController.popBackStack(Screen.Dashboard.route, inclusive = false)) {
+                            navController.navigate(Screen.Dashboard.route) {
+                                popUpTo(Screen.QuizCreated.route) { inclusive = true }
+                                launchSingleTop = true
+                            }
                         }
                     }
                 )
@@ -762,7 +879,7 @@ fun QuizMakerNavGraph(
                 ReportDesignScreen(onNavigateBack = { navController.popBackStack() })
             }
             composable(Screen.CertificateDesigner.route) {
-                CertificateDesignerScreen(onNavigateBack = { navController.popBackStack() })
+                CertificateTemplatesScreen(back = { navController.popBackStack() })
             }
             composable(Screen.OfflineExamList.route) {
                 OfflineExamListScreen(
@@ -819,16 +936,7 @@ fun QuizMakerNavGraph(
                 route = Screen.MasterPaper.route,
                 arguments = listOf(navArgument("quizId") { type = NavType.StringType })
             ) {
-                MasterPaperScreen(
-                    onNavigateBack = { navController.popBackStack() },
-                    onOpenOmrScan = { quizId -> navController.navigate(Screen.OmrScan.createRoute(quizId)) }
-                )
-            }
-            composable(
-                route = Screen.OmrScan.route,
-                arguments = listOf(navArgument("quizId") { type = NavType.StringType })
-            ) {
-                OmrScanScreen(onNavigateBack = { navController.popBackStack() })
+                MasterPaperScreen(onNavigateBack = { navController.popBackStack() })
             }
             composable(
                 route = Screen.QuizAnalysis.route,
@@ -853,13 +961,7 @@ fun QuizMakerNavGraph(
             }
             composable(
                 route = Screen.TakeQuiz.route,
-                arguments = listOf(navArgument("shareId") { type = NavType.StringType }),
-                deepLinks = listOf(
-                    navDeepLink { uriPattern = "https://app.yunolms.com/take-quiz/{shareId}" },
-                    navDeepLink { uriPattern = "https://yunolms.com/take-quiz/{shareId}" },
-                    navDeepLink { uriPattern = "https://quiz-maker.online/take-quiz/{shareId}" },
-                    navDeepLink { uriPattern = "quizmaker://take-quiz/{shareId}" }
-                )
+                arguments = listOf(navArgument("shareId") { type = NavType.StringType })
             ) {
                 TakeQuizScreen(
                     onViewLeaderboard = { quizId ->
@@ -887,6 +989,11 @@ fun QuizMakerNavGraph(
                     .windowInsetsTopHeight(WindowInsets.statusBars)
                     .background(BrandIndigoDark)
             )
+        }
+
+        guideOwner?.let { owner ->
+            TeacherGuide(owner, sessionViewModel.guideCountry?.takeIf { it.first == owner }?.second, currentRoute, guideAiHint, guideCreateHint, guideExpanded, { guideExpanded = it },
+                Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 52.dp, end = 8.dp, start = 8.dp))
         }
 
         // Only needs its own bottom-inset padding when there's no YunoBottomBar below to already

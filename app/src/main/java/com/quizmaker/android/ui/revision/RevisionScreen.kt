@@ -3,18 +3,7 @@ package com.quizmaker.android.ui.revision
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -22,25 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.NoteAdd
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -69,16 +41,7 @@ import com.quizmaker.android.core.theme.TextPrimary
 import com.quizmaker.android.core.theme.TextSecondary
 import com.quizmaker.android.data.model.RevisionItem
 import com.quizmaker.android.data.model.RevisionStatus
-import com.quizmaker.android.ui.common.BlurBehindDialog
-import com.quizmaker.android.ui.common.EmptyState
-import com.quizmaker.android.ui.common.ErrorBanner
-import com.quizmaker.android.ui.common.FilledPill
-import com.quizmaker.android.ui.common.GradientButton
-import com.quizmaker.android.ui.common.ListScreenSkeleton
-import com.quizmaker.android.ui.common.LoadingCrossfade
-import com.quizmaker.android.ui.common.OutlinedPill
-import com.quizmaker.android.ui.common.QuestionEditSheet
-import com.quizmaker.android.ui.common.elevatedSurface
+import com.quizmaker.android.ui.common.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,22 +55,14 @@ fun RevisionScreen(
     Scaffold(
         containerColor = AppBackground,
         topBar = {
-            TopAppBar(
-                title = { Text("Revision", fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = viewModel::refresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Refresh")
-                    }
-                    IconButton(onClick = viewModel::openFilterSheet) {
-                        Icon(Icons.Default.FilterList, contentDescription = "Filter")
-                    }
+            FeatureBar("Revision", onNavigateBack) {
+                IconButton(onClick = viewModel::refresh) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Refresh")
                 }
-            )
+                IconButton(onClick = viewModel::openFilterSheet) {
+                    Icon(Icons.Default.FilterList, contentDescription = "Filter")
+                }
+            }
         }
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -117,7 +72,13 @@ fun RevisionScreen(
                     OutlinedTextField(
                         value = uiState.searchQuery,
                         onValueChange = viewModel::onSearchQueryChange,
-                        placeholder = { Text("Search bookmarked questions...") },
+                        placeholder = { Text("Search saved questions") },
+                        colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SurfaceWhite, unfocusedBorderColor = BorderGray),
+                        trailingIcon = {
+                            if (uiState.searchQuery.isNotEmpty()) IconButton({ viewModel.onSearchQueryChange("") }) {
+                                Icon(Icons.Default.Close, "Clear search")
+                            }
+                        },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
@@ -125,53 +86,22 @@ fun RevisionScreen(
                     )
                     Spacer(Modifier.height(12.dp))
 
-                    if (uiState.isSelectionMode) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "${uiState.selectedIds.size} of ${RevisionViewModel.MAX_SELECTABLE} selected",
-                                color = BrandIndigo,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Text(
-                                    "Select All",
-                                    color = BrandIndigo,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    modifier = Modifier.clickable(onClick = viewModel::selectAll)
-                                )
-                                Text(
-                                    "Cancel",
-                                    color = TextSecondary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    modifier = Modifier.clickable(onClick = viewModel::exitSelectionMode)
-                                )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (uiState.isSelectionMode) "${uiState.selectedIds.size} of ${RevisionViewModel.MAX_SELECTABLE} selected"
+                            else "${uiState.filtered.size} of ${uiState.items.size} saved",
+                            Modifier.weight(1f), color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp
+                        )
+                        if (uiState.isSelectionMode) {
+                            TextButton(onClick = viewModel::selectAll) { Text("Select all") }
+                            TextButton(onClick = viewModel::exitSelectionMode) { Text("Cancel") }
+                        } else {
+                            FilledTonalButton(onClick = viewModel::toggleSelectionMode) {
+                                Icon(Icons.Default.Checklist, null, Modifier.size(18.dp))
+                                Text(" Select")
                             }
                         }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Showing ${uiState.filtered.size} of ${uiState.items.size} bookmarked", color = TextSecondary, fontSize = 13.sp)
-                            Text(
-                                "Select",
-                                color = BrandIndigo,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                modifier = Modifier.clickable(onClick = viewModel::toggleSelectionMode)
-                            )
-                        }
                     }
-                    Spacer(Modifier.height(12.dp))
-
                     uiState.errorMessage?.let {
                         ErrorBanner(message = it, onRetry = viewModel::refresh)
                         Spacer(Modifier.height(12.dp))
@@ -186,6 +116,15 @@ fun RevisionScreen(
                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        if (uiState.items.isNotEmpty() && !uiState.isSelectionMode && uiState.searchQuery.isBlank()) {
+                            item(key = "revision-summary") {
+                                val done = uiState.items.count { it.status == RevisionStatus.DONE }
+                                FeatureSummary("$done of ${uiState.items.size} done", "Select questions to create a re-test.", Icons.Default.Bookmarks) {
+                                    LinearProgressIndicator(progress = { done.toFloat() / uiState.items.size },
+                                        modifier = Modifier.fillMaxWidth(), color = Color.White, trackColor = Color.White.copy(alpha = .25f))
+                                }
+                            }
+                        }
                         if (uiState.filtered.isEmpty()) {
                             item {
                                 EmptyState(
@@ -244,7 +183,7 @@ fun RevisionScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     GradientButton(
-                        text = "Create A Re-Test (${uiState.selectedIds.size})",
+                        text = "Create re-test (${uiState.selectedIds.size})",
                         onClick = { onCreateRetest(viewModel.createRetest()) },
                         leadingIcon = Icons.Default.NoteAdd,
                         modifier = Modifier.fillMaxWidth()
@@ -262,6 +201,7 @@ fun RevisionScreen(
         QuestionEditSheet(
             draft = draft,
             isSaving = uiState.isSavingDraft,
+            error = uiState.errorMessage,
             onUpdateDraft = viewModel::updateDraft,
             onSave = viewModel::saveDraft,
             onDismiss = viewModel::dismissDraft
@@ -319,26 +259,28 @@ private fun RevisionCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .elevatedSurface(shape = RoundedCornerShape(20.dp))
+            .elevatedSurface(shape = RoundedCornerShape(20.dp), elevation = 3.dp)
+            .border(if (isSelected) 2.dp else 1.dp, if (isSelected) BrandIndigo else BorderGray, RoundedCornerShape(20.dp))
             .then(if (isSelectionMode) Modifier.clickable(onClick = onToggleSelect) else Modifier.clickable(onClick = onEditQuestion))
             .padding(18.dp)
     ) {
-        Row(verticalAlignment = Alignment.Top) {
-            if (isSelectionMode) {
-                Checkbox(checked = isSelected, onCheckedChange = { onToggleSelect() })
-                Spacer(Modifier.width(4.dp))
-            }
-            Text(displayText, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextPrimary, modifier = Modifier.weight(1f))
-            if (item.status == RevisionStatus.DONE) {
-                FilledPill(text = "Done", containerColor = SuccessGreen)
-            } else {
-                OutlinedPill(text = "Pending")
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (isSelectionMode) Checkbox(checked = isSelected, onCheckedChange = null)
+            else Icon(Icons.Default.Bookmark, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            Text(item.quizTitle.orEmpty(), Modifier.weight(1f).padding(horizontal = 8.dp), color = TextSecondary, fontSize = 13.sp)
+            if (item.status == RevisionStatus.DONE) FilledPill(text = "Done", containerColor = SuccessGreen)
+            else OutlinedPill(text = "Pending")
         }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item.quizTitle?.let { OutlinedPill(text = it, borderColor = BrandIndigo, contentColor = BrandIndigo) }
+        MathText(displayText, Modifier.padding(vertical = 12.dp), fontSize = 16.sp, bold = true)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item.question.tags.forEach { OutlinedPill(text = it) }
+        }
+        if (!isSelectionMode) {
+            HorizontalDivider(color = BorderGray)
+            TextButton(onClick = onEditQuestion) {
+                Icon(Icons.Default.Edit, null, Modifier.size(16.dp))
+                Text(" Edit question")
+            }
         }
     }
 }

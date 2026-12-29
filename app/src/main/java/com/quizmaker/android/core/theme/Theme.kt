@@ -37,16 +37,23 @@ fun QuizMakerTheme(
             dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             darkTheme -> darkColorScheme(
-                primary = BrandIndigo,
-                onPrimary = Color.White,
-                primaryContainer = BrandIndigoDark,
-                onPrimaryContainer = BrandIndigoLight,
-                secondary = BrandIndigoLight,
+                primary = Color(0xFF90B5FF),
+                onPrimary = Color(0xFF0F172A),
+                primaryContainer = BrandIndigoLight,
+                onPrimaryContainer = TextPrimary,
+                secondary = Color(0xFFA9B8D7),
+                secondaryContainer = SurfaceMuted,
+                onSecondaryContainer = TextPrimary,
                 background = AppBackground,
+                onBackground = TextPrimary,
                 surface = SurfaceWhite,
-                surfaceVariant = AppBackground,
-                outline = BorderGray,
-                error = ErrorRed
+                onSurface = TextPrimary,
+                surfaceVariant = SurfaceMuted,
+                onSurfaceVariant = TextSecondary,
+                surfaceContainer = SurfaceMuted,
+                outline = Color(0xFF8293B6),
+                outlineVariant = BorderGray,
+                error = Color(0xFFFFB4AB)
             )
             else -> lightColorScheme(
                 primary = BrandIndigo,
@@ -54,10 +61,17 @@ fun QuizMakerTheme(
                 primaryContainer = BrandIndigoLight,
                 onPrimaryContainer = BrandIndigoDark,
                 secondary = BrandIndigoDark,
+                secondaryContainer = SurfaceMuted,
+                onSecondaryContainer = TextPrimary,
                 background = AppBackground,
+                onBackground = TextPrimary,
                 surface = SurfaceWhite,
-                surfaceVariant = AppBackground,
-                outline = BorderGray,
+                onSurface = TextPrimary,
+                surfaceVariant = SurfaceMuted,
+                onSurfaceVariant = TextSecondary,
+                surfaceContainer = SurfaceMuted,
+                outline = Color(0xFF78839B),
+                outlineVariant = BorderGray,
                 error = ErrorRed
             )
         }

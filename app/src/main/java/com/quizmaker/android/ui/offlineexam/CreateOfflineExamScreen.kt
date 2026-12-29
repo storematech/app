@@ -1,5 +1,7 @@
 package com.quizmaker.android.ui.offlineexam
 
+import com.quizmaker.android.ui.common.YunoAlertButton
+import com.quizmaker.android.ui.common.YunoAlertDialog
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -40,7 +42,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -456,18 +457,19 @@ fun CreateOfflineExamScreen(
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
+        YunoAlertDialog(
+            warning = true,
             onDismissRequest = { showDeleteConfirm = false },
             title = { BlurBehindDialog(); Text("Delete \"${uiState.title}\"?") },
             text = { Text("This permanently deletes this offline exam and its saved questions link — the questions themselves stay in your question bank.") },
             confirmButton = {
-                TextButton(
+                YunoAlertButton(
                     enabled = !uiState.isDeleting,
                     onClick = {
                         showDeleteConfirm = false
                         viewModel.deleteExam()
                     }
-                ) { Text("Delete", color = ErrorRed) }
+                ) { Text("Delete") }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }, enabled = !uiState.isDeleting) { Text("Cancel") }
@@ -713,12 +715,12 @@ private fun AddPhotoTile(enabled: Boolean, onClick: () -> Unit) {
  *  this" purpose. */
 @Composable
 private fun CameraRationaleDialog(onDismiss: () -> Unit, onAllow: () -> Unit) {
-    androidx.compose.material3.AlertDialog(
+    YunoAlertDialog(
         onDismissRequest = onDismiss,
         title = { BlurBehindDialog(); Text("Allow camera access") },
         text = { Text("We need your camera to photograph the question paper you're scanning.") },
         confirmButton = {
-            TextButton(onClick = onAllow) { Text("Allow") }
+            YunoAlertButton(onClick = onAllow) { Text("Allow") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Not now") }

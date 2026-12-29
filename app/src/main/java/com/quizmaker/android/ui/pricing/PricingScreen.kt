@@ -1,5 +1,6 @@
 package com.quizmaker.android.ui.pricing
 
+import com.quizmaker.android.ui.common.YunoAlertDialog
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -14,44 +15,15 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.LockClock
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -73,24 +45,19 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.quizmaker.android.core.theme.AppBackground
 import com.quizmaker.android.core.theme.BrandIndigo
-import com.quizmaker.android.core.theme.BrandIndigoLight
 import com.quizmaker.android.core.theme.PoppinsFamily
 import com.quizmaker.android.core.theme.SaleRedEnd
-import com.quizmaker.android.core.theme.SaleRedLight
 import com.quizmaker.android.core.theme.SaleRedStart
 import com.quizmaker.android.core.theme.SuccessGreen
 import com.quizmaker.android.core.theme.SurfaceWhite
 import com.quizmaker.android.core.theme.TextPrimary
 import com.quizmaker.android.core.theme.TextSecondary
 import com.quizmaker.android.core.theme.WarningAmber
-import com.quizmaker.android.ui.common.BlurBehindDialog
-import com.quizmaker.android.ui.common.ErrorBanner
-import com.quizmaker.android.ui.common.LoadingCrossfade
-import com.quizmaker.android.ui.common.elevatedSurface
+import com.quizmaker.android.ui.common.*
 import com.quizmaker.android.util.TrialStatus
 import com.quizmaker.android.util.formatShortDate
-import kotlinx.coroutines.delay
 import kotlin.time.Clock
+import kotlinx.coroutines.delay
 
 const val SUPPORT_WHATSAPP_URL = "https://wa.me/916364893005"
 
@@ -127,14 +94,7 @@ fun PricingScreen(
         containerColor = AppBackground,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = { Text("Plans", fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
+            FeatureBar("Plans", onNavigateBack)
         }
     ) { padding ->
         LoadingCrossfade(isLoading = uiState.isLoading, modifier = Modifier.padding(padding)) {
@@ -179,7 +139,8 @@ fun PricingScreen(
  *  snackbar that just disappears. */
 @Composable
 private fun PaymentFailedDialog(message: String, onContactSupport: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    YunoAlertDialog(
+        warning = true,
         onDismissRequest = onDismiss,
         containerColor = SurfaceWhite,
         title = {
@@ -242,7 +203,7 @@ private fun BuyPlanContent(uiState: PricingUiState, onBuyNow: () -> Unit) {
     }
 
     val accentColor = if (isSaleDay) SaleRedStart else BrandIndigo
-    val headerBg = if (isSaleDay) SaleRedLight else BrandIndigoLight
+
 
     Column(
         modifier = Modifier
@@ -250,6 +211,8 @@ private fun BuyPlanContent(uiState: PricingUiState, onBuyNow: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 20.dp)
     ) {
+        FeatureSummary("${plan.label} ${plan.flag}", "Full access to YunoLMS Premium", Icons.Default.WorkspacePremium)
+        Spacer(Modifier.height(14.dp))
         TrialContextHeader(uiState.trialStatus)
         Column(
             modifier = Modifier
@@ -259,8 +222,7 @@ private fun BuyPlanContent(uiState: PricingUiState, onBuyNow: () -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(headerBg)
-                    .padding(24.dp),
+                    .padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 when {
@@ -295,17 +257,6 @@ private fun BuyPlanContent(uiState: PricingUiState, onBuyNow: () -> Unit) {
                         Spacer(Modifier.height(14.dp))
                     }
                 }
-                Text(
-                    "${plan.label} ${plan.flag}",
-                    fontFamily = PoppinsFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 22.sp,
-                    color = TextPrimary
-                )
-                Spacer(Modifier.height(4.dp))
-                Text("Full premium access to Yuno LMS", color = TextSecondary, fontSize = 13.sp)
-                Spacer(Modifier.height(20.dp))
-
                 AnimatedVisibility(
                     visible = justUnlocked,
                     enter = fadeIn(tween(250)) + scaleIn(initialScale = 0.6f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)),
@@ -337,7 +288,7 @@ private fun BuyPlanContent(uiState: PricingUiState, onBuyNow: () -> Unit) {
                 ) { salePriceLive ->
                     if (salePriceLive && discountedAmount != null) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            FlowRow(horizontalArrangement = Arrangement.Center, verticalArrangement = Arrangement.Center) {
                                 Text(
                                     "${currencySymbol(plan.currency)}${plan.amount}",
                                     color = TextSecondary,
@@ -384,7 +335,9 @@ private fun BuyPlanContent(uiState: PricingUiState, onBuyNow: () -> Unit) {
                 }
             }
 
+            HorizontalDivider(Modifier.padding(horizontal = 20.dp))
             Column(modifier = Modifier.padding(20.dp)) {
+                if (uiState.features.isNotEmpty()) FeatureSection("Included in your plan")
                 uiState.features.forEach { feature ->
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -400,7 +353,7 @@ private fun BuyPlanContent(uiState: PricingUiState, onBuyNow: () -> Unit) {
                 Button(
                     onClick = onBuyNow,
                     enabled = !uiState.isProcessingPayment,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = accentColor)
                 ) {
@@ -409,9 +362,9 @@ private fun BuyPlanContent(uiState: PricingUiState, onBuyNow: () -> Unit) {
                     } else {
                         Text(
                             if (isSalePriceLive && discountedAmount != null) {
-                                "Buy Now — ${currencySymbol(plan.currency)}$discountedAmount"
+                                "Buy now — ${currencySymbol(plan.currency)}$discountedAmount"
                             } else {
-                                "Buy Now"
+                                "Buy now — ${currencySymbol(plan.currency)}${plan.amount}"
                             },
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp
@@ -420,6 +373,8 @@ private fun BuyPlanContent(uiState: PricingUiState, onBuyNow: () -> Unit) {
                 }
             }
         }
+        Text("“Great assessment tools shouldn’t be locked behind an unaffordable price tag.” — YunoLMS founder",
+            Modifier.padding(top = 18.dp), color = TextSecondary, fontSize = 13.sp, fontStyle = FontStyle.Italic)
     }
 }
 
@@ -441,57 +396,13 @@ private fun LicenseDetailsContent(userType: String?, licenseExpiredDate: String?
             .verticalScroll(rememberScrollState())
             .padding(20.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .elevatedSurface(shape = RoundedCornerShape(24.dp), elevation = 6.dp)
-                .padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(
-                modifier = Modifier.size(72.dp).clip(CircleShape).background(SuccessGreen.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(40.dp))
-            }
-            Spacer(Modifier.height(18.dp))
-            Text(
-                "Congratulations 🎉",
-                fontFamily = PoppinsFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 24.sp,
-                color = SuccessGreen
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                userType?.takeIf { it.isNotBlank() }?.let { "Premium Membership Activated ($it)" } ?: "Premium Membership Activated",
-                fontFamily = PoppinsFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp,
-                color = TextPrimary,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Enjoy all premium features without any limits, with support.",
-                color = TextSecondary,
-                fontSize = 13.sp,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-
-            if (expiryLabel.isNotBlank()) {
-                Spacer(Modifier.height(18.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(SuccessGreen)
-                        .padding(horizontal = 18.dp, vertical = 10.dp)
-                ) {
-                    Text("License Valid Until: $expiryLabel", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                }
-            }
-
-            Spacer(Modifier.height(24.dp))
+        FeatureSummary("Premium active", userType?.takeIf { it.isNotBlank() } ?: "YunoLMS Premium",
+            Icons.Default.VerifiedUser) {
+            if (expiryLabel.isNotBlank()) Text("Valid until $expiryLabel", color = Color.White, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(16.dp))
+        Column(Modifier.fillMaxWidth().elevatedSurface(elevation = 3.dp).padding(18.dp)) {
+            FeatureSection("Your benefits")
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 LicenseFeatureRow("Unlimited Quizzes")
                 LicenseFeatureRow("Premium Support 24/7")
@@ -499,13 +410,10 @@ private fun LicenseDetailsContent(userType: String?, licenseExpiredDate: String?
             }
 
             Spacer(Modifier.height(24.dp))
-            Row(
-                modifier = Modifier.clickable(onClick = onContactSupport),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Need Help? Contact Support", color = SuccessGreen, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(18.dp))
+            Button(onClick = onContactSupport, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                shape = RoundedCornerShape(14.dp)) {
+                Icon(Icons.AutoMirrored.Filled.Chat, null, Modifier.size(18.dp))
+                Text(" Contact support", fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -551,8 +459,7 @@ private fun TrialContextHeader(trialStatus: TrialStatus) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 16.dp)
-            .elevatedSurface(shape = RoundedCornerShape(20.dp))
-            .padding(18.dp)
+            .padding(horizontal = 4.dp, vertical = 6.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -564,20 +471,8 @@ private fun TrialContextHeader(trialStatus: TrialStatus) {
             Spacer(Modifier.width(12.dp))
             Text(headline, fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
         }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "But we're affordable 💙 You can buy a plan to support us — or even after your trial ends, keep using Yuno LMS free with basic features.",
-            color = TextSecondary,
-            fontSize = 12.sp,
-            lineHeight = 17.sp
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "— A message from our founder: great assessment tools shouldn't be locked behind an unaffordable price tag.",
-            color = TextSecondary,
-            fontSize = 11.sp,
-            fontStyle = FontStyle.Italic
-        )
+        Text("You can keep using basic features for free after your trial ends.",
+            Modifier.padding(top = 8.dp), color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
     }
 }
 

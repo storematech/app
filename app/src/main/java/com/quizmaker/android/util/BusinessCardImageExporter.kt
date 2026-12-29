@@ -11,6 +11,7 @@ import com.quizmaker.android.ui.businesscard.BusinessCardTemplate
 import com.quizmaker.android.ui.businesscard.drawBusinessCard
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.roundToInt
 
 /**
  * Renders [drawBusinessCard] onto a print-quality PNG (a business card is a digital-sharing
@@ -25,6 +26,24 @@ object BusinessCardImageExporter {
      *  the canvas up" trick the on-screen preview uses at a much smaller scale for its live render. */
     private const val EXPORT_SCALE = 300f / 72f
 
+    internal fun render(
+        context: Context,
+        template: BusinessCardTemplate,
+        data: BusinessCardRenderData,
+        logoBitmap: Bitmap?,
+        accentColor: Int,
+        scale: Float = EXPORT_SCALE
+    ): Bitmap {
+        val widthPx = (BUSINESS_CARD_WIDTH * scale).roundToInt()
+        val heightPx = (BUSINESS_CARD_HEIGHT * scale).roundToInt()
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        canvas.scale(scale, scale)
+        drawBusinessCard(template, context, canvas, BUSINESS_CARD_WIDTH, BUSINESS_CARD_HEIGHT, data, logoBitmap, accentColor)
+
+        return bitmap
+    }
+
     fun export(
         context: Context,
         template: BusinessCardTemplate,
@@ -32,17 +51,15 @@ object BusinessCardImageExporter {
         logoBitmap: Bitmap?,
         accentColor: Int
     ): Intent {
-        val widthPx = (BUSINESS_CARD_WIDTH * EXPORT_SCALE).toInt()
-        val heightPx = (BUSINESS_CARD_HEIGHT * EXPORT_SCALE).toInt()
-        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-        canvas.scale(EXPORT_SCALE, EXPORT_SCALE)
-        drawBusinessCard(template, context, canvas, BUSINESS_CARD_WIDTH, BUSINESS_CARD_HEIGHT, data, logoBitmap, accentColor)
-
+        val bitmap = render(context, template, data, logoBitmap, accentColor)
         val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val safeName = data.businessName.ifBlank { data.personName }.ifBlank { "business_card" }.replace(Regex("[^A-Za-z0-9]+"), "_")
+        val safeName = data.businessName.ifBlank { data.personName }.ifBlank { "business_card" }.replace(Regex("[^A-Za-z0-9]+"), "_").take(120)
         val file = File(exportsDir, "${safeName}_business_card.png")
-        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        try {
+            FileOutputStream(file).use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally {
+            bitmap.recycle()
+        }
 
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         return Intent(Intent.ACTION_SEND).apply {

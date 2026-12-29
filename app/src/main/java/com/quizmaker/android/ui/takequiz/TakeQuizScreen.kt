@@ -9,10 +9,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -26,24 +30,36 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImage
+import com.quizmaker.android.core.theme.StatGreenBg
+import com.quizmaker.android.core.theme.SuccessGreen
 import com.quizmaker.android.data.model.Question
 import com.quizmaker.android.data.model.QuestionType
 import com.quizmaker.android.ui.certificate.CertificateRenderData
 import com.quizmaker.android.ui.common.ErrorBanner
 import com.quizmaker.android.ui.common.MathText
+import com.quizmaker.android.ui.common.playInteractionFeedback
 import com.quizmaker.android.util.CertificatePdfExporter
 import com.quizmaker.android.util.formatPoints
 import kotlinx.coroutines.launch
@@ -58,6 +74,14 @@ fun TakeQuizScreen(
     viewModel: TakeQuizViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val feedbackView = LocalView.current
+    var confirmedSubmission by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(uiState.phase) {
+        if (uiState.phase == TakeQuizPhase.RESULT && !confirmedSubmission) {
+            confirmedSubmission = true
+            feedbackView.playInteractionFeedback(confirmation = true, sound = true)
+        }
+    }
 
     Scaffold { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -114,6 +138,10 @@ private fun RegistrationContent(uiState: TakeQuizUiState, viewModel: TakeQuizVie
             .verticalScroll(rememberScrollState())
             .padding(24.dp)
     ) {
+        quiz.coverImageUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            QuizImage(url, "Quiz cover")
+            Spacer(Modifier.height(12.dp))
+        }
         Text(quiz.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         if (quiz.description.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
@@ -237,6 +265,10 @@ private fun QuestionsContent(uiState: TakeQuizUiState, viewModel: TakeQuizViewMo
     val question = uiState.currentQuestion ?: return
     val total = uiState.quizForTaking?.questions?.size ?: 1
     val answer = uiState.answers[question.id] ?: AnswerInput()
+    val correctOption = uiState.quizForTaking?.quiz?.immediateAnswerFor(question)
+    val revealed = correctOption != null && question.options.any { it.id in answer.selectedOptionIds }
+    val questionScroll = rememberScrollState()
+    LaunchedEffect(question.id) { questionScroll.scrollTo(0) }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         LinearProgressIndicator(
@@ -252,7 +284,11 @@ private fun QuestionsContent(uiState: TakeQuizUiState, viewModel: TakeQuizViewMo
         }
         Spacer(Modifier.height(16.dp))
 
-        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Column(modifier = Modifier.weight(1f).verticalScroll(questionScroll)) {
+            question.imageUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                QuizImage(url, "Image for question ${uiState.currentQuestionIndex + 1}")
+                Spacer(Modifier.height(12.dp))
+            }
             MathText(text = question.text, fontSize = 20.sp, bold = true)
             Spacer(Modifier.height(16.dp))
 
@@ -262,6 +298,12 @@ private fun QuestionsContent(uiState: TakeQuizUiState, viewModel: TakeQuizViewMo
                         text = option.text,
                         selected = option.id in answer.selectedOptionIds,
                         multi = false,
+                        enabled = !revealed,
+                        feedback = when {
+                            revealed && option.id == correctOption?.id -> AnswerFeedback.CORRECT
+                            revealed && option.id in answer.selectedOptionIds -> AnswerFeedback.INCORRECT
+                            else -> null
+                        },
                         onClick = { viewModel.selectSingleOption(question.id, option.id) }
                     )
                 }
@@ -282,6 +324,15 @@ private fun QuestionsContent(uiState: TakeQuizUiState, viewModel: TakeQuizViewMo
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+            if (revealed && correctOption != null) {
+                val correct = correctOption.id in answer.selectedOptionIds
+                Text(
+                    if (correct) "Correct. Your answer is saved." else "Incorrect. The correct answer is ${correctOption.text}.",
+                    modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (correct) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
+                )
+            }
         }
 
         Spacer(Modifier.height(16.dp))
@@ -298,20 +349,59 @@ private fun QuestionsContent(uiState: TakeQuizUiState, viewModel: TakeQuizViewMo
 }
 
 @Composable
-private fun OptionRow(text: String, selected: Boolean, multi: Boolean, onClick: () -> Unit) {
+private fun QuizImage(url: String, label: String) {
+    AsyncImage(
+        model = url,
+        contentDescription = label,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp, max = 220.dp)
+    )
+}
+
+private enum class AnswerFeedback { CORRECT, INCORRECT }
+
+@Composable
+private fun OptionRow(
+    text: String,
+    selected: Boolean,
+    multi: Boolean,
+    enabled: Boolean = true,
+    feedback: AnswerFeedback? = null,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val palette = MaterialTheme.colorScheme
+    val resultColor = when (feedback) {
+        AnswerFeedback.CORRECT -> SuccessGreen
+        AnswerFeedback.INCORRECT -> palette.error
+        null -> palette.outlineVariant
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .selectable(selected = selected, onClick = onClick),
+            .background(when (feedback) {
+                AnswerFeedback.CORRECT -> StatGreenBg
+                AnswerFeedback.INCORRECT -> palette.errorContainer
+                null -> palette.surface
+            }, shape)
+            .border(1.dp, resultColor, shape)
+            .selectable(selected = selected, enabled = enabled, role = if (multi) Role.Checkbox else Role.RadioButton, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (multi) {
-            Checkbox(checked = selected, onCheckedChange = { onClick() })
+            Checkbox(checked = selected, onCheckedChange = null, enabled = enabled)
         } else {
-            RadioButton(selected = selected, onClick = onClick)
+            RadioButton(selected = selected, onClick = null, enabled = enabled)
         }
-        MathText(text = text, modifier = Modifier.padding(start = 8.dp), fontSize = 16.sp)
+        Column(modifier = Modifier.padding(start = 8.dp)) {
+            MathText(text = text, fontSize = 16.sp)
+            if (feedback != null) {
+                Text(if (feedback == AnswerFeedback.CORRECT) "Correct answer" else "Your answer", style = MaterialTheme.typography.labelSmall)
+            }
+        }
     }
 }
 

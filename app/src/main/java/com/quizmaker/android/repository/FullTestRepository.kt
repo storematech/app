@@ -1,5 +1,8 @@
 package com.quizmaker.android.repository
 
+import com.quizmaker.android.data.model.ExamCategory
+import com.quizmaker.android.data.model.ExamSuggestion
+import com.quizmaker.android.data.remote.dto.FullTestDiscoverRequest
 import com.quizmaker.android.core.network.AppResult
 import com.quizmaker.android.core.network.safeCall
 import com.quizmaker.android.data.model.FullTestChapter
@@ -56,12 +59,26 @@ class FullTestRepository @Inject constructor(
     // silently missing from every request body, and the edge function saw it as undefined.
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    suspend fun researchExam(examName: String): AppResult<FullTestExamPattern> = safeCall {
+    suspend fun discoverExams(countryCode: String): AppResult<List<ExamSuggestion>> = safeCall {
+        val response = supabase.functions.invoke("generate-full-test") {
+            contentType(ContentType.Application.Json)
+            timeout { requestTimeoutMillis = 60_000 }
+            setBody(json.encodeToString(FullTestDiscoverRequest(countryCode = countryCode)))
+        }
+        val result = json.decodeFromString<FullTestResponse>(response.bodyAsText())
+        if (!result.success) error(result.error ?: "Could not load exam suggestions. Enter an exam name or try again.")
+        result.suggestions.mapNotNull { suggestion ->
+            val category = ExamCategory.entries.firstOrNull { it.name.equals(suggestion.category, ignoreCase = true) }
+            category?.let { ExamSuggestion(suggestion.name, it) }
+        }.distinctBy { it.name }
+    }
+
+    suspend fun researchExam(examName: String, countryCode: String): AppResult<FullTestExamPattern> = safeCall {
         val response = supabase.functions.invoke("generate-full-test") {
             contentType(ContentType.Application.Json)
             // Research is a single AI call, but still one of up to four provider fallbacks server-side.
             timeout { requestTimeoutMillis = 60_000 }
-            setBody(json.encodeToString(FullTestResearchRequest(examName = examName)))
+            setBody(json.encodeToString(FullTestResearchRequest(examName = examName, countryCode = countryCode)))
         }
         val result = json.decodeFromString<FullTestResponse>(response.bodyAsText())
         val exam = result.exam
@@ -96,6 +113,7 @@ class FullTestRepository @Inject constructor(
      *  state — this call has no knowledge of the original research response, only what's passed in. */
     suspend fun generateFullTest(
         examName: String,
+        countryCode: String,
         chapters: List<FullTestChapterConfig>,
         formats: List<String>,
         negativeMarking: FullTestNegativeMarking?
@@ -104,11 +122,12 @@ class FullTestRepository @Inject constructor(
             contentType(ContentType.Application.Json)
             // Can fan out into dozens of per-chapter AI calls server-side — well beyond the
             // client-wide default, same reasoning as generate-quiz-ai's own override.
-            timeout { requestTimeoutMillis = 280_000 }
+            timeout { requestTimeoutMillis = 150_000 }
             setBody(
                 json.encodeToString(
                     FullTestGenerateRequest(
                         examName = examName,
+                        countryCode = countryCode,
                         config = FullTestGenerateConfigDto(
                             totalQuestions = chapters.sumOf { it.questionCount },
                             chapters = chapters.map {

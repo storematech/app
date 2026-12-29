@@ -18,6 +18,7 @@ data class ClassListUiState(
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
     val classes: List<QuizClass> = emptyList(),
+    val editing: QuizClass? = null,
     val isCreateDialogOpen: Boolean = false,
     val isCreating: Boolean = false
 )
@@ -48,15 +49,28 @@ class ClassListViewModel @Inject constructor(
         }
     }
 
-    fun openCreateDialog() {
-        _uiState.value = _uiState.value.copy(isCreateDialogOpen = true)
+    fun deleteClass(id: String) {
+        val userId = authRepository.currentUserId() ?: return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isCreating = true, errorMessage = null)
+            when (val result = classRepository.deleteClass(userId, id)) {
+                is AppResult.Success -> _uiState.value = _uiState.value.copy(
+                    isCreating = false, classes = _uiState.value.classes.filterNot { it.id == id }
+                )
+                is AppResult.Error -> _uiState.value = _uiState.value.copy(isCreating = false, errorMessage = result.message)
+            }
+        }
+    }
+
+    fun openCreateDialog(editing: QuizClass? = null) {
+        _uiState.value = _uiState.value.copy(isCreateDialogOpen = true, editing = editing)
     }
 
     fun dismissCreateDialog() {
         _uiState.value = _uiState.value.copy(isCreateDialogOpen = false)
     }
 
-    fun createClass(name: String, description: String) {
+    fun saveClass(name: String, description: String) {
         val userId = authRepository.currentUserId() ?: return
         if (name.isBlank()) {
             _uiState.value = _uiState.value.copy(errorMessage = "Enter a class name.")
@@ -64,13 +78,19 @@ class ClassListViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isCreating = true, errorMessage = null)
-            when (val result = classRepository.createClass(userId, name.trim(), description.trim().ifBlank { null })) {
+            val editing = _uiState.value.editing
+            val details = description.trim().ifBlank { null }
+            val result = if (editing == null) classRepository.createClass(userId, name.trim(), details)
+                else classRepository.updateClass(userId, editing.id, name.trim(), details)
+            when (result) {
                 is AppResult.Success -> {
-                    analyticsLogger.logClassCreated()
+                    if (editing == null) analyticsLogger.logClassCreated()
                     _uiState.value = _uiState.value.copy(
                         isCreating = false,
                         isCreateDialogOpen = false,
-                        classes = listOf(result.data) + _uiState.value.classes
+                        editing = null,
+                        classes = if (editing == null) listOf(result.data) + _uiState.value.classes
+                            else _uiState.value.classes.map { if (it.id == editing.id) result.data else it }
                     )
                 }
                 is AppResult.Error -> _uiState.value = _uiState.value.copy(isCreating = false, errorMessage = result.message)

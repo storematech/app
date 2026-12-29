@@ -1,11 +1,11 @@
 package com.quizmaker.android.ui.classlist
 
-import androidx.compose.foundation.clickable
+import com.quizmaker.android.ui.common.YunoAlertButton
+import com.quizmaker.android.ui.common.YunoAlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -17,13 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.NoteAdd
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,7 +40,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,16 +59,19 @@ import com.quizmaker.android.ui.common.ErrorBanner
 import com.quizmaker.android.ui.common.GradientButton
 import com.quizmaker.android.ui.common.ListScreenSkeleton
 import com.quizmaker.android.ui.common.LoadingCrossfade
-import com.quizmaker.android.ui.common.elevatedSurface
-import com.quizmaker.android.util.formatShortDate
+import com.quizmaker.android.ui.studio.ConfirmStudioAction
+import com.quizmaker.android.ui.studio.StudioCardAction
+import com.quizmaker.android.ui.studio.StudioSavedCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClassListScreen(
     onNavigateBack: () -> Unit,
     onOpenClass: (String) -> Unit,
+    onLinkQuizzes: (String) -> Unit,
     viewModel: ClassListViewModel = hiltViewModel()
 ) {
+    var deleting by remember { mutableStateOf<QuizClass?>(null) }
     val uiState by viewModel.uiState.collectAsState()
 
     Scaffold(
@@ -90,7 +93,7 @@ fun ClassListScreen(
                 Spacer(Modifier.height(16.dp))
                 GradientButton(
                     text = "Create Class",
-                    onClick = viewModel::openCreateDialog,
+                    onClick = { if (!uiState.isCreating) viewModel.openCreateDialog() },
                     leadingIcon = Icons.Default.NoteAdd,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -119,7 +122,21 @@ fun ClassListScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         items(uiState.classes, key = { it.id }) { quizClass ->
-                            ClassCard(quizClass = quizClass, onClick = { onOpenClass(quizClass.id) })
+                            val view = { onOpenClass(quizClass.id) }
+                            StudioSavedCard(
+                                title = quizClass.name,
+                                detail = "Class dashboard",
+                                supportingText = quizClass.description,
+                                updatedAt = quizClass.createdAt.orEmpty(),
+                                enabled = !uiState.isCreating,
+                                actions = listOf(
+                                    StudioCardAction("Edit class", Icons.Default.Edit) { viewModel.openCreateDialog(quizClass) },
+                                    StudioCardAction("View dashboard", Icons.Default.Assessment, onClick = view),
+                                    StudioCardAction("Link quizzes", Icons.Default.Link) { onLinkQuizzes(quizClass.id) },
+                                    StudioCardAction("Delete class", Icons.Default.Delete, destructive = true) { deleting = quizClass }
+                                ),
+                                onOpen = view
+                            )
                         }
                         item { Spacer(Modifier.height(80.dp)) }
                     }
@@ -128,44 +145,25 @@ fun ClassListScreen(
         }
     }
 
+    deleting?.let { item ->
+        ConfirmStudioAction("Delete class?", "Remove “${item.name}” and its quiz links?", "Delete",
+            onDismiss = { deleting = null },
+            onConfirm = { deleting = null; viewModel.deleteClass(item.id) })
+    }
     if (uiState.isCreateDialogOpen) {
-        CreateClassDialog(
+        ClassDialog(
+            editing = uiState.editing,
             isCreating = uiState.isCreating,
             onDismiss = viewModel::dismissCreateDialog,
-            onCreate = viewModel::createClass
+            onCreate = viewModel::saveClass
         )
     }
 }
 
 @Composable
-private fun ClassCard(quizClass: QuizClass, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .elevatedSurface(shape = RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-            .padding(18.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(quizClass.name, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = TextPrimary)
-            if (!quizClass.description.isNullOrBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(quizClass.description, color = TextSecondary, fontSize = 13.sp, maxLines = 2)
-            }
-            quizClass.createdAt?.let {
-                Spacer(Modifier.height(6.dp))
-                Text("Created ${formatShortDate(it)}", color = TextSecondary, fontSize = 12.sp)
-            }
-        }
-        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextSecondary)
-    }
-}
-
-@Composable
-private fun CreateClassDialog(isCreating: Boolean, onDismiss: () -> Unit, onCreate: (String, String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
+private fun ClassDialog(editing: QuizClass?, isCreating: Boolean, onDismiss: () -> Unit, onCreate: (String, String) -> Unit) {
+    var name by remember { mutableStateOf(editing?.name.orEmpty()) }
+    var description by remember { mutableStateOf(editing?.description.orEmpty()) }
 
     // Explicit colors rather than the OutlinedTextField/AlertDialog defaults: those fall back to
     // MaterialTheme.colorScheme, which flips to a dark scheme under system dark mode — but every
@@ -185,10 +183,10 @@ private fun CreateClassDialog(isCreating: Boolean, onDismiss: () -> Unit, onCrea
         unfocusedContainerColor = SurfaceWhite
     )
 
-    AlertDialog(
+    YunoAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SurfaceWhite,
-        title = { BlurBehindDialog(); Text("Create Class", color = TextPrimary) },
+        title = { BlurBehindDialog(); Text(if (editing == null) "Create Class" else "Edit Class", color = TextPrimary) },
         text = {
             Column {
                 OutlinedTextField(
@@ -213,8 +211,8 @@ private fun CreateClassDialog(isCreating: Boolean, onDismiss: () -> Unit, onCrea
             }
         },
         confirmButton = {
-            TextButton(enabled = !isCreating, onClick = { onCreate(name, description) }) {
-                Text(if (isCreating) "Creating…" else "Create", color = BrandIndigo, fontWeight = FontWeight.Bold)
+            YunoAlertButton(enabled = !isCreating, onClick = { onCreate(name, description) }) {
+                Text(if (isCreating) "Saving…" else if (editing == null) "Create" else "Save", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

@@ -2,47 +2,15 @@ package com.quizmaker.android.ui.quizdetailview
 
 import android.content.Intent
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Assessment
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -50,30 +18,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.quizmaker.android.core.theme.AppBackground
-import com.quizmaker.android.core.theme.BrandIndigo
-import com.quizmaker.android.core.theme.PdfRed
-import com.quizmaker.android.core.theme.PoppinsFamily
-import com.quizmaker.android.core.theme.StatAmberBg
-import com.quizmaker.android.core.theme.StatAmberIcon
-import com.quizmaker.android.core.theme.StatBlueBg
-import com.quizmaker.android.core.theme.StatBlueIcon
-import com.quizmaker.android.core.theme.StatGreenBg
-import com.quizmaker.android.core.theme.StatGreenIcon
-import com.quizmaker.android.core.theme.TextPrimary
-import com.quizmaker.android.core.theme.TextSecondary
+import com.quizmaker.android.core.theme.*
 import com.quizmaker.android.data.model.QuizDetailViewData
 import com.quizmaker.android.data.model.StudentAnswerRow
-import com.quizmaker.android.ui.common.AiSummaryCard
-import com.quizmaker.android.ui.common.EmptyState
-import com.quizmaker.android.ui.common.CsvFileIcon
-import com.quizmaker.android.ui.common.ErrorBanner
-import com.quizmaker.android.ui.common.ListScreenSkeleton
-import com.quizmaker.android.ui.common.LoadingCrossfade
-import com.quizmaker.android.ui.common.OutlinedPill
-import com.quizmaker.android.ui.common.ScorePill
-import com.quizmaker.android.ui.common.StatTile
-import com.quizmaker.android.ui.common.elevatedSurface
+import com.quizmaker.android.ui.common.*
 import com.quizmaker.android.util.QuizDetailCsvExporter
 import com.quizmaker.android.util.QuizDetailPdfExporter
 import com.quizmaker.android.util.formatDateTime
@@ -117,49 +65,36 @@ fun QuizDetailViewScreen(
     Scaffold(
         containerColor = AppBackground,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Quiz Detail View", fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        uiState.summary?.quizTitle?.let { Text(it, fontSize = 12.sp, color = TextSecondary) }
+            FeatureBar("Quiz results", onNavigateBack) {
+                if (isExporting) {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = BrandIndigo, strokeWidth = 2.dp)
                     }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                } else {
+                    IconButton(onClick = viewModel::refresh) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh")
                     }
-                },
-                actions = {
-                    if (isExporting) {
-                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = BrandIndigo, strokeWidth = 2.dp)
-                        }
-                    } else {
-                        IconButton(onClick = viewModel::refresh) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Refresh")
-                        }
-                        if ((uiState.summary?.totalResponses ?: 0) > 0) {
-                            IconButton(onClick = {
-                                exportWith { data ->
-                                    val intent = QuizDetailCsvExporter.export(context, data)
-                                    context.startActivity(Intent.createChooser(intent, "Export detail view (CSV)"))
-                                }
-                            }) {
-                                CsvFileIcon(contentDescription = "Export CSV")
+                    if ((uiState.summary?.totalResponses ?: 0) > 0) {
+                        IconButton(onClick = {
+                            exportWith { data ->
+                                val intent = QuizDetailCsvExporter.export(context, data)
+                                context.startActivity(Intent.createChooser(intent, "Export detail view (CSV)"))
                             }
-                            IconButton(onClick = {
-                                exportWith { data ->
-                                    val branding = viewModel.getPdfBranding()
-                                    val intent = QuizDetailPdfExporter.export(context, data, branding)
-                                    context.startActivity(Intent.createChooser(intent, "Export detail view (PDF)"))
-                                }
-                            }) {
-                                Icon(Icons.Default.PictureAsPdf, contentDescription = "Export PDF", tint = PdfRed)
+                        }) {
+                            CsvFileIcon(contentDescription = "Export CSV")
+                        }
+                        IconButton(onClick = {
+                            exportWith { data ->
+                                val branding = viewModel.getPdfBranding()
+                                val intent = QuizDetailPdfExporter.export(context, data, branding)
+                                context.startActivity(Intent.createChooser(intent, "Export detail view (PDF)"))
                             }
+                        }) {
+                            Icon(Icons.Default.PictureAsPdf, contentDescription = "Export PDF", tint = PdfRed)
                         }
                     }
                 }
-            )
+            }
         }
     ) { padding ->
         LoadingCrossfade(
@@ -169,41 +104,16 @@ fun QuizDetailViewScreen(
         ) {
             when {
                 uiState.errorMessage != null -> Box(Modifier.fillMaxSize().padding(16.dp)) {
-                    ErrorBanner(message = uiState.errorMessage!!)
+                    ErrorBanner(message = uiState.errorMessage!!, onRetry = viewModel::refresh)
                 }
                 uiState.summary != null -> {
                     val summary = uiState.summary!!
-                    LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)) {
+                    LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
                         item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                StatTile(
-                                    icon = Icons.Default.Group,
-                                    iconBg = StatBlueBg,
-                                    iconTint = StatBlueIcon,
-                                    label = "Responses",
-                                    value = summary.totalResponses.toString(),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                StatTile(
-                                    icon = Icons.Default.Assessment,
-                                    iconBg = StatAmberBg,
-                                    iconTint = StatAmberIcon,
-                                    label = "Avg Score",
-                                    value = "${summary.averageScore}%",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                StatTile(
-                                    icon = Icons.Default.Timer,
-                                    iconBg = StatGreenBg,
-                                    iconTint = StatGreenIcon,
-                                    label = "Avg Time",
-                                    value = summary.averageTimeSeconds?.let { "${it / 60}m ${it % 60}s" } ?: "-",
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+                            QuizReportHeader(summary.quizTitle,
+                                "Responses" to (summary.totalResponses.toString()),
+                                "Avg Score" to ("${summary.averageScore}%"),
+                                "Avg Time" to (summary.averageTimeSeconds?.let { "${it / 60}m ${it % 60}s" } ?: "-"))
                             Spacer(Modifier.height(20.dp))
                             AiSummaryCard(
                                 summary = uiState.aiSummary,
@@ -211,7 +121,10 @@ fun QuizDetailViewScreen(
                                 isExpanded = isAiSummaryExpanded,
                                 onToggleExpanded = { isAiSummaryExpanded = !isAiSummaryExpanded }
                             )
-                            Spacer(Modifier.height(20.dp))
+                            if (uiState.rows.isNotEmpty()) {
+                                Spacer(Modifier.height(12.dp))
+                                FeatureSection("Completed attempts")
+                            }
                         }
 
                         if (uiState.rows.isEmpty()) {
@@ -253,7 +166,7 @@ private fun StudentRowCard(row: StudentAnswerRow, gradedCount: Int, showAttempt:
         modifier = Modifier
             .fillMaxWidth()
             .elevatedSurface(shape = RoundedCornerShape(16.dp), elevation = 3.dp)
-            .clickable(onClick = onClick)
+            .clickable(onClickLabel = "View response", onClick = onClick)
             .padding(14.dp)
     ) {
         Row(
@@ -262,16 +175,19 @@ private fun StudentRowCard(row: StudentAnswerRow, gradedCount: Int, showAttempt:
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(row.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text(row.email, color = TextSecondary, fontSize = 12.sp)
+                Text(row.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(row.email, color = TextSecondary, fontSize = 13.sp)
             }
             Spacer(Modifier.width(8.dp))
             ScorePill(percent = row.scorePercent)
+            Icon(Icons.Default.ChevronRight, null, tint = TextSecondary)
         }
         Spacer(Modifier.height(10.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Correct: ${row.correctCount}/$gradedCount", color = TextSecondary, fontSize = 12.sp)
-            Text("Time: ${row.timeSeconds?.let { "${it / 60}m ${it % 60}s" } ?: "-"}", color = TextSecondary, fontSize = 12.sp)
+        HorizontalDivider(color = BorderGray)
+        Spacer(Modifier.height(10.dp))
+        FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Correct: ${row.correctCount}/$gradedCount", color = TextSecondary, fontSize = 13.sp)
+            Text("Time: ${row.timeSeconds?.let { "${it / 60}m ${it % 60}s" } ?: "-"}", color = TextSecondary, fontSize = 13.sp)
         }
         Spacer(Modifier.height(6.dp))
         Row(
@@ -279,7 +195,7 @@ private fun StudentRowCard(row: StudentAnswerRow, gradedCount: Int, showAttempt:
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(formatDateTime(row.completedAt), color = TextSecondary, fontSize = 12.sp)
+            Text(formatDateTime(row.completedAt), Modifier.weight(1f), color = TextSecondary, fontSize = 13.sp)
             if (showAttempt) {
                 OutlinedPill(text = "Attempt ${row.attemptNumber}")
             }

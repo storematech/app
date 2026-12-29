@@ -258,6 +258,11 @@ class TakeQuizViewModel @Inject constructor(
     }
 
     fun selectSingleOption(questionId: String, optionId: String) {
+        val state = _uiState.value
+        val question = state.currentQuestion ?: return
+        if (question.id != questionId || question.options.none { it.id == optionId }) return
+        if (state.quizForTaking?.quiz?.immediateAnswerFor(question) != null &&
+            state.answers[questionId]?.selectedOptionIds?.isNotEmpty() == true) return
         updateAnswer(questionId) { it.copy(selectedOptionIds = setOf(optionId)) }
     }
 
@@ -329,7 +334,7 @@ class TakeQuizViewModel @Inject constructor(
 
                     val quiz = quizForTaking.quiz
                     if (quiz.issueCertificate && scorePercent >= (quiz.certificatePassScore ?: 0)) {
-                        when (val designResult = certificateRepository.getDesign(quiz.createdBy)) {
+                        when (val designResult = certificateRepository.getQuizDesign(quiz.createdBy, quiz.certificateTemplateId)) {
                             is AppResult.Success -> _uiState.value = _uiState.value.copy(certificateDesign = designResult.data)
                             is AppResult.Error -> Unit // No certificate design saved (or a fetch failure) just means no download button — not worth surfacing as an error.
                         }

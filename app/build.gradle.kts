@@ -38,27 +38,21 @@ android {
         applicationId = "com.quizmakeronline.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 12
-        versionName = "15.31.3"
+        versionCode = 30
+        versionName = "15.31.21"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Quiz Maker's production Supabase project — same backend the website uses.
         buildConfigField("String", "SUPABASE_URL", "\"https://wybjydjifaahelwfzawj.supabase.co\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind5Ymp5ZGppZmFhaGVsd2Z6YXdqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDQzODk5NDUsImV4cCI6MjA1OTk2NTk0NX0.qAxPEfEU7EQlqlKAQZ1FF1Z926C_j6iUoa_2eqF2-dE\"")
-        buildConfigField("String", "SHARE_BASE_URL", "\"https://app.yunolms.com\"")
+        buildConfigField("String", "SHARE_BASE_URL", "\"https://yunolms.com\"")
+        buildConfigField("String", "QUIZ_SHARE_BASE_URL", "\"https://yunolms.com\"")
         buildConfigField("String", "RAZORPAY_KEY_ID", "\"$razorpayKeyId\"")
         buildConfigField("String", "POSTHOG_API_KEY", "\"$posthogApiKey\"")
         buildConfigField("String", "POSTHOG_HOST", "\"https://us.i.posthog.com\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
 
-        // Offline OMR answer-sheet scanning (see util/OmrSheetPdfExporter.kt / repository/OmrRepository.kt)
-        // needs OpenCV's native libs. Originally restricted to arm64-v8a/x86_64 to save APK size, but
-        // that broke installs on real 32-bit test devices/emulators (x86, armeabi-v7a) — OpenCV's AAR
-        // ships all four modern ABIs, so list them all rather than guessing which ones are safe to drop.
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-        }
     }
 
     buildTypes {
@@ -97,6 +91,8 @@ kotlin {
 }
 
 dependencies {
+    testImplementation(libs.junit)
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -127,6 +123,7 @@ dependencies {
     implementation(libs.supabase.storage)
     implementation(libs.supabase.functions)
     implementation(libs.ktor.client.android)
+    implementation(libs.ktor.client.okhttp)
 
     implementation(libs.coil.compose)
 
@@ -141,6 +138,7 @@ dependencies {
     implementation(libs.razorpay.checkout)
 
     implementation(libs.fastexcel.reader)
+    implementation("net.sourceforge.jexcelapi:jxl:2.6.12") { isTransitive = false }
     implementation(libs.fastexcel.writer)
 
     implementation(platform(libs.firebase.bom))
@@ -161,10 +159,6 @@ dependencies {
     // both collide with it (same org.scilab.forge.jlatexmath.* classes, duplicate-class build failure).
     implementation(libs.markwon.core)
     implementation(libs.markwon.ext.latex)
+    implementation(libs.pdfbox.android)
 
-    // Offline OMR answer-sheet scanning (see util/OmrSheetPdfExporter.kt / repository/OmrRepository.kt)
-    // — classical (non-ML) image processing for fiducial-marker detection, perspective correction,
-    // and bubble-fill detection. Only the part-2 scanning/grading engine (a later pass) actually
-    // calls into this; this pass only wires the dependency + NDK abiFilters above.
-    implementation(libs.opencv)
 }

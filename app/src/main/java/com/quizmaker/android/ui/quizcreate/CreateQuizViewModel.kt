@@ -13,24 +13,32 @@ import com.quizmaker.android.data.model.QUIZ_NAME_SUGGESTIONS
 import com.quizmaker.android.data.model.Question
 import com.quizmaker.android.data.model.QuestionDifficulty
 import com.quizmaker.android.data.model.QuestionType
-import com.quizmaker.android.data.model.Quiz
 import com.quizmaker.android.data.model.QuizNameSuggestion
+import com.quizmaker.android.data.remote.dto.CertificateTemplateSummary
 import com.quizmaker.android.repository.AiQuizRepository
+import com.quizmaker.android.repository.AssessmentImageRepository
 import com.quizmaker.android.repository.AuthRepository
+import com.quizmaker.android.repository.CertificateRepository
 import com.quizmaker.android.repository.LearnersRepository
+import com.quizmaker.android.repository.LIVE_QUIZ_QUESTION_LIMIT
+import com.quizmaker.android.repository.LiveQuizSpec
 import com.quizmaker.android.repository.QuestionRepository
 import com.quizmaker.android.repository.QuizRepository
-import com.quizmaker.android.ui.aiquiz.MAX_AI_QUESTION_COUNT
+import com.quizmaker.android.repository.StudioFailure
+import com.quizmaker.android.repository.TeachingToolsRepository
+import com.quizmaker.android.ui.aiquiz.MAX_AI_QUIZ_QUESTION_COUNT
 import com.quizmaker.android.ui.aiquiz.MIN_AI_QUESTION_COUNT
 import com.quizmaker.android.ui.dashboard.DashboardStateCache
 import com.quizmaker.android.util.TrialStatus
 import com.quizmaker.android.util.trialStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Instant
+import java.util.UUID
 import javax.inject.Inject
 
 private const val QUIZ_NAME_SUGGESTION_COUNT = 5
@@ -44,6 +52,19 @@ const val MAX_TIME_LIMIT_MINUTES = 210
 
 enum class CreateQuizStep { DETAILS, QUESTIONS, SETTINGS, REVIEW }
 
+data class QuizAiDraft(
+    val title: String,
+    val description: String,
+    val questions: List<Question>,
+    val selectedIds: Set<String>
+)
+
+private val quizQuestionWhitespace = Regex("\\s+")
+private fun Question.previewKey() = text.trim().lowercase().replace(quizQuestionWhitespace, " ")
+private fun Question.supportsLiveQuiz() = !isUngraded &&
+    (type == QuestionType.SINGLE_CHOICE || type == QuestionType.MULTI_CHOICE) &&
+    options.size >= 2 && options.any { it.isCorrect }
+
 data class NewQuestionDraft(
     val text: String = "",
     val type: QuestionType = QuestionType.SINGLE_CHOICE,
@@ -56,6 +77,7 @@ data class NewQuestionDraft(
     val difficulty: QuestionDifficulty = QuestionDifficulty.MEDIUM,
     val tags: List<String> = emptyList(),
     val explanation: String? = null,
+    val imageUri: Uri? = null,
     /** Excluded from scoring entirely — see the "Ungraded" checkbox next to Points. A Free Text
      *  question left unchecked here needs manual marking after each submission (see
      *  ManualMarkingScreen), since free text can't be auto-graded. */
@@ -66,12 +88,16 @@ data class CreateQuizUiState(
     val step: CreateQuizStep = CreateQuizStep.DETAILS,
     val isLoadingQuestionBank: Boolean = true,
     val isEditMode: Boolean = false,
+    val isLiveQuiz: Boolean = false,
     val isLoadingForEdit: Boolean = false,
     val errorMessage: String? = null,
 
     // Step 1: details
     val title: String = "",
     val description: String = "",
+    val coverImageUri: Uri? = null,
+    val coverImageUrl: String? = null,
+    val coverImageChanged: Boolean = false,
     val timeLimitType: String = "overall",
     val timeLimitMinutes: Int = 10,
     val timePerQuestionSeconds: Int = 30,
@@ -81,6 +107,12 @@ data class CreateQuizUiState(
     /** Only meaningful in 'uniform' mode — the deduction pre-filled into every question added
      *  to this quiz while it's selected. */
     val negativeMarkingValue: Double = 1.0,
+    val issueCertificate: Boolean = false,
+    val certificatePassScore: Int = 70,
+    val certificateTemplateId: String? = null,
+    val certificateTemplates: List<CertificateTemplateSummary> = emptyList(),
+    val isLoadingCertificateTemplates: Boolean = false,
+    val certificateTemplatesUnavailable: Boolean = false,
     // Random 5-of-50 tap-to-fill title/description starters shown on Details for a brand-new
     // (non-edit) quiz — see reshuffleQuizNameSuggestions().
     val quizNameSuggestions: List<QuizNameSuggestion> = emptyList(),
@@ -97,13 +129,16 @@ data class CreateQuizUiState(
     val questionSearchQuery: String = "",
     val questionTagFilter: String? = null,
     val questionDifficultyFilter: QuestionDifficulty? = null,
-    // In-wizard "AI" button on the Questions step — generates straight into questionBank/
-    // selectedQuestionIds below, no separate review step and no leaving this screen.
     val showAiQuestionSheet: Boolean = false,
+    val aiUseQuizDetails: Boolean = false,
+    val aiShowPrompt: Boolean = true,
+    val aiDraft: QuizAiDraft? = null,
     val aiPrompt: String = "",
     val aiQuestionCount: Int = 5,
     val isGeneratingAiQuestions: Boolean = false,
+    val isApplyingAiQuestions: Boolean = false,
     val aiQuestionError: String? = null,
+    val aiNotice: String? = null,
     // Same trial gate every other create action in the app enforces (see QuestionBankViewModel/
     // AiQuizViewModel) — without this, the in-wizard AI button would be an unintended bypass of
     // the paywall those other entry points already enforce.
@@ -115,8 +150,8 @@ data class CreateQuizUiState(
     val sendResultEmail: Boolean = true,
     val allowResultPdf: Boolean = true,
     val showLeaderboard: Boolean = false,
-    val issueCertificate: Boolean = false,
-    val certificatePassScore: Int = 70,
+    val liveAnswerTimer: Boolean = false,
+    val liveShowCorrectAnswer: Boolean = true,
     val showContactDetails: Boolean = false,
     val instructions: String = "",
     val quizColor: String = QUIZ_COLOR_SWATCHES.first(),
@@ -136,7 +171,8 @@ data class CreateQuizUiState(
 
     // Step 4: review/create
     val isSubmitting: Boolean = false,
-    val resultQuiz: Quiz? = null
+    val savedLiveDraft: Boolean = false,
+    val resultQuizId: String? = null
 ) {
     val selectedQuestions: List<Question> get() = questionBank.filter { it.id in selectedQuestionIds }
     val canGoNextFromDetails: Boolean get() = title.isNotBlank()
@@ -163,18 +199,22 @@ data class CreateQuizUiState(
 }
 
 @HiltViewModel
-class CreateQuizViewModel @Inject constructor(
+class CreateQuizViewModel @Inject internal constructor(
     private val authRepository: AuthRepository,
     private val questionRepository: QuestionRepository,
     private val quizRepository: QuizRepository,
+    private val certificateRepository: CertificateRepository,
+    private val assessmentImageRepository: AssessmentImageRepository,
     private val learnersRepository: LearnersRepository,
     private val aiQuizRepository: AiQuizRepository,
+    private val teachingToolsRepository: TeachingToolsRepository,
     private val analyticsLogger: AnalyticsLogger,
     private val dashboardStateCache: DashboardStateCache,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
     private val editQuizId: String? = savedStateHandle["quizId"]
+    private val live = savedStateHandle.get<Boolean>("live") == true && editQuizId == null
 
     // Arriving from the AI quiz flow (or a re-test/manual selection): these questions come pre-checked.
     private val preselectedQuestionIds: List<String> =
@@ -186,7 +226,7 @@ class CreateQuizViewModel @Inject constructor(
      *  — so once a title exists, [submit] can legitimately fire from Details already. Only for a
      *  brand-new quiz (never edit mode) that actually arrived with preselected questions, e.g. the
      *  AI quiz flow's "1 message = 1 quiz" promise, or Revision's "Create A Re-Test". */
-    val isQuickPublishAvailable: Boolean = editQuizId == null && preselectedQuestionIds.isNotEmpty()
+    val isQuickPublishAvailable: Boolean = !live && editQuizId == null && preselectedQuestionIds.isNotEmpty()
 
     // Also from the AI quiz flow — the AI's own suggested title, percent-decoded (see
     // Screen.CreateQuiz.createRoute for why it's encoded). Empty when arriving any other way,
@@ -197,6 +237,8 @@ class CreateQuizViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(
         CreateQuizUiState(
             isEditMode = editQuizId != null,
+            isLiveQuiz = live,
+            showLeaderboard = live,
             title = prefilledTitle,
             selectedQuestionIds = preselectedQuestionIds,
             pinnedQuestionIds = preselectedQuestionIds.toSet(),
@@ -212,7 +254,35 @@ class CreateQuizViewModel @Inject constructor(
         }
         loadQuestionBank()
         loadTrialGate()
-        loadGroups()
+        if (!live) loadGroups()
+    }
+
+    fun loadCertificateTemplates() {
+        if (_uiState.value.isLoadingCertificateTemplates) return
+        val userId = authRepository.currentUserId() ?: return
+        _uiState.value = _uiState.value.copy(isLoadingCertificateTemplates = true, certificateTemplatesUnavailable = false)
+        viewModelScope.launch {
+            _uiState.value = when (val result = certificateRepository.listTemplates(userId)) {
+                is AppResult.Success -> _uiState.value.copy(isLoadingCertificateTemplates = false, certificateTemplates = result.data)
+                is AppResult.Error -> _uiState.value.copy(isLoadingCertificateTemplates = false, certificateTemplatesUnavailable = true)
+            }
+        }
+    }
+
+    fun onIssueCertificateChange(value: Boolean) {
+        _uiState.value = _uiState.value.copy(issueCertificate = value)
+    }
+
+    fun onCertificatePassScoreChange(value: Int) {
+        _uiState.value = _uiState.value.copy(certificatePassScore = value)
+    }
+
+    fun onCertificateTemplateChange(templateId: String?) {
+        _uiState.value = _uiState.value.copy(certificateTemplateId = templateId)
+    }
+
+    fun onCoverImageChange(uri: Uri?) {
+        _uiState.value = _uiState.value.copy(coverImageUri = uri, coverImageUrl = null, coverImageChanged = true)
     }
 
     /** Populates the "Specific group" dropdown in the Settings step's audience picker — loaded
@@ -255,65 +325,119 @@ class CreateQuizViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(showTrialPaywall = false)
     }
 
-    // ---- In-wizard AI question generation (Questions step's "AI" button) ----
-
-    fun openAiQuestionSheet() {
-        if (_uiState.value.isAiCreationBlocked) {
-            _uiState.value = _uiState.value.copy(showTrialPaywall = true)
+    fun openAiQuestionSheet(generateQuizDetails: Boolean = false) {
+        val state = _uiState.value
+        if (state.isAiCreationBlocked) {
+            _uiState.value = state.copy(showTrialPaywall = true)
             return
         }
-        _uiState.value = _uiState.value.copy(
+        _uiState.value = state.copy(
             showAiQuestionSheet = true,
-            // Defaults to the quiz's own title as the topic — the common case is "generate
-            // questions about whatever this quiz is already called" — but still fully editable.
-            aiPrompt = _uiState.value.title,
-            aiQuestionError = null
+            aiUseQuizDetails = generateQuizDetails,
+            aiShowPrompt = true,
+            aiDraft = null,
+            aiPrompt = state.title,
+            aiQuestionError = null,
+            aiNotice = null
         )
     }
 
     fun dismissAiQuestionSheet() {
-        if (_uiState.value.isGeneratingAiQuestions) return
-        _uiState.value = _uiState.value.copy(showAiQuestionSheet = false)
+        val state = _uiState.value
+        if (state.isGeneratingAiQuestions || state.isApplyingAiQuestions) return
+        _uiState.value = state.copy(showAiQuestionSheet = false, aiDraft = null)
     }
 
     fun onAiPromptChange(value: String) {
-        _uiState.value = _uiState.value.copy(aiPrompt = value, aiQuestionError = null)
+        _uiState.value = _uiState.value.copy(aiPrompt = value.take(2000), aiQuestionError = null)
     }
 
     fun onAiQuestionCountChange(value: Int) {
-        _uiState.value = _uiState.value.copy(aiQuestionCount = value.coerceIn(MIN_AI_QUESTION_COUNT, MAX_AI_QUESTION_COUNT))
+        _uiState.value = _uiState.value.copy(aiQuestionCount = value.coerceIn(MIN_AI_QUESTION_COUNT, MAX_AI_QUIZ_QUESTION_COUNT))
     }
 
-    /** Generates straight into this wizard's own questionBank/selectedQuestionIds — no separate
-     *  review step and no leaving this screen, unlike the standalone AI tab: the new questions
-     *  just appear, already selected, in the same list the user was already looking at. */
+    fun showMoreAiQuestions(show: Boolean) {
+        _uiState.value = _uiState.value.copy(aiShowPrompt = show, aiQuestionError = null, aiNotice = null)
+    }
+
+    fun updateAiDraft(change: (QuizAiDraft) -> QuizAiDraft) {
+        val state = _uiState.value
+        state.aiDraft?.let { _uiState.value = state.copy(aiDraft = change(it)) }
+    }
+
     fun generateAiQuestions() {
         val state = _uiState.value
         val prompt = state.aiPrompt.trim()
-        if (prompt.isBlank() || state.isGeneratingAiQuestions) return
-        val userId = authRepository.currentUserId() ?: return
+        if (prompt.isBlank() || state.isGeneratingAiQuestions || state.isApplyingAiQuestions || state.isAiCreationBlocked) return
+        val existing = state.selectedQuestions + state.aiDraft?.questions.orEmpty()
+        val avoid = existing.takeLast(12).joinToString("\n") { it.text.take(140) }
+        val request = if (avoid.isBlank()) prompt else "$prompt\n\nAvoid repeating these questions:\n$avoid"
 
+        _uiState.value = state.copy(isGeneratingAiQuestions = true, aiQuestionError = null, aiNotice = null)
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isGeneratingAiQuestions = true, aiQuestionError = null)
-            when (val result = aiQuizRepository.generateQuestionsFromPrompt(prompt, state.aiQuestionCount)) {
+            when (val result = aiQuizRepository.generateQuestionsFromPrompt(request, state.aiQuestionCount)) {
                 is AppResult.Success -> {
-                    when (val saved = aiQuizRepository.saveQuestions(userId, result.data.questions)) {
-                        is AppResult.Success -> {
-                            dashboardStateCache.needsRefresh = true
-                            analyticsLogger.logAiQuizGenerated(source = "quiz_wizard", questionCount = saved.data.size)
-                            _uiState.value = _uiState.value.copy(
-                                isGeneratingAiQuestions = false,
-                                showAiQuestionSheet = false,
-                                questionBank = saved.data + _uiState.value.questionBank,
-                                selectedQuestionIds = _uiState.value.selectedQuestionIds + saved.data.map { it.id }
-                            )
-                        }
-                        is AppResult.Error -> _uiState.value =
-                            _uiState.value.copy(isGeneratingAiQuestions = false, aiQuestionError = saved.message)
+                    val previous = _uiState.value
+                    val keys = existing.mapTo(mutableSetOf(), Question::previewKey)
+                    val newQuestions = result.data.questions.filter { it.text.isNotBlank() && keys.add(it.previewKey()) }
+                        .map { it.copy(id = UUID.randomUUID().toString()) }
+                    if (newQuestions.isEmpty()) {
+                        _uiState.value = previous.copy(isGeneratingAiQuestions = false, aiQuestionError = "No new questions were generated. Try a different prompt.")
+                        return@launch
                     }
+                    val draft = previous.aiDraft ?: run {
+                        val title = result.data.quizTitle.orEmpty().ifBlank { prompt }.take(120)
+                        val description = result.data.quizDescription.orEmpty()
+                            .ifBlank { previous.description.ifBlank { "Practice questions on ${title.trimEnd('.', '!', '?')}." } }
+                        QuizAiDraft(title, description.take(1000), emptyList(), emptySet())
+                    }
+                    _uiState.value = previous.copy(
+                        isGeneratingAiQuestions = false,
+                        aiShowPrompt = false,
+                        aiNotice = "AI drafted ${newQuestions.size} of ${state.aiQuestionCount} requested questions."
+                            .takeIf { newQuestions.size < state.aiQuestionCount },
+                        aiDraft = draft.copy(
+                            questions = draft.questions + newQuestions,
+                            selectedIds = draft.selectedIds + newQuestions.map { it.id }
+                        )
+                    )
                 }
                 is AppResult.Error -> _uiState.value =
                     _uiState.value.copy(isGeneratingAiQuestions = false, aiQuestionError = result.message)
+            }
+        }
+    }
+
+    fun applyAiQuestions() {
+        val state = _uiState.value
+        val draft = state.aiDraft ?: return
+        if (state.isApplyingAiQuestions || state.isGeneratingAiQuestions || state.isAiCreationBlocked) return
+        val selected = draft.questions.filter { it.id in draft.selectedIds }
+        if (selected.isEmpty() || state.aiUseQuizDetails && draft.title.isBlank()) return
+        if (live && state.selectedQuestionIds.size + selected.size > LIVE_QUIZ_QUESTION_LIMIT) {
+            _uiState.value = state.copy(aiQuestionError = "Choose up to $LIVE_QUIZ_QUESTION_LIMIT questions for this live quiz.")
+            return
+        }
+        val userId = authRepository.currentUserId() ?: return
+        _uiState.value = state.copy(isApplyingAiQuestions = true, aiQuestionError = null)
+        viewModelScope.launch {
+            when (val saved = aiQuizRepository.saveQuestions(userId, selected)) {
+                is AppResult.Success -> {
+                    dashboardStateCache.needsRefresh = true
+                    analyticsLogger.logAiQuizGenerated(source = "quiz_wizard", questionCount = saved.data.size)
+                    val current = _uiState.value
+                    _uiState.value = current.copy(
+                        title = if (state.aiUseQuizDetails) draft.title.trim() else current.title,
+                        description = if (state.aiUseQuizDetails) draft.description.trim() else current.description,
+                        step = if (state.aiUseQuizDetails) CreateQuizStep.QUESTIONS else current.step,
+                        isApplyingAiQuestions = false,
+                        aiDraft = null,
+                        showAiQuestionSheet = false,
+                        questionBank = (saved.data + current.questionBank).distinctBy { it.id },
+                        selectedQuestionIds = (current.selectedQuestionIds + saved.data.map { it.id }).distinct()
+                    )
+                }
+                is AppResult.Error -> _uiState.value = _uiState.value.copy(isApplyingAiQuestions = false, aiQuestionError = saved.message)
             }
         }
     }
@@ -334,6 +458,7 @@ class CreateQuizViewModel @Inject constructor(
                         isLoadingForEdit = false,
                         title = quiz.title,
                         description = quiz.description,
+                        coverImageUrl = quiz.coverImageUrl,
                         timeLimitType = quiz.timeLimitType,
                         timeLimitMinutes = quiz.timeLimit ?: _uiState.value.timeLimitMinutes,
                         timePerQuestionSeconds = quiz.timePerQuestion ?: _uiState.value.timePerQuestionSeconds,
@@ -347,6 +472,7 @@ class CreateQuizViewModel @Inject constructor(
                         showLeaderboard = quiz.showLeaderboard,
                         issueCertificate = quiz.issueCertificate,
                         certificatePassScore = quiz.certificatePassScore ?: _uiState.value.certificatePassScore,
+                        certificateTemplateId = quiz.certificateTemplateId,
                         showContactDetails = quiz.showContactDetails,
                         instructions = quiz.instructions.orEmpty(),
                         quizColor = quiz.quizColor,
@@ -370,8 +496,13 @@ class CreateQuizViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoadingQuestionBank = true)
             when (val result = questionRepository.getQuestionsForUser(userId)) {
-                is AppResult.Success -> _uiState.value =
-                    _uiState.value.copy(isLoadingQuestionBank = false, questionBank = result.data)
+                is AppResult.Success -> {
+                    val questions = if (live) result.data.filter(Question::supportsLiveQuiz) else result.data
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingQuestionBank = false,
+                        questionBank = (_uiState.value.questionBank + questions).distinctBy { it.id }
+                    )
+                }
                 is AppResult.Error -> _uiState.value =
                     _uiState.value.copy(isLoadingQuestionBank = false, errorMessage = result.message)
             }
@@ -447,8 +578,12 @@ class CreateQuizViewModel @Inject constructor(
 
     fun toggleQuestionSelected(questionId: String) {
         val current = _uiState.value.selectedQuestionIds
+        if (live && questionId !in current && current.size >= LIVE_QUIZ_QUESTION_LIMIT) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Choose up to $LIVE_QUIZ_QUESTION_LIMIT questions for this live quiz.")
+            return
+        }
         val updated = if (questionId in current) current - questionId else current + questionId
-        _uiState.value = _uiState.value.copy(selectedQuestionIds = updated)
+        _uiState.value = _uiState.value.copy(selectedQuestionIds = updated, errorMessage = null)
     }
 
     fun startNewQuestionDraft() {
@@ -461,6 +596,7 @@ class CreateQuizViewModel @Inject constructor(
     }
 
     fun cancelNewQuestionDraft() {
+        if (_uiState.value.isSavingQuestion) return
         _uiState.value = _uiState.value.copy(questionDraft = null)
     }
 
@@ -471,6 +607,7 @@ class CreateQuizViewModel @Inject constructor(
     }
 
     fun saveNewQuestion() {
+        if (_uiState.value.isSavingQuestion) return
         val draft = _uiState.value.questionDraft ?: return
         val userId = authRepository.currentUserId() ?: return
         if (draft.text.isBlank()) {
@@ -483,6 +620,14 @@ class CreateQuizViewModel @Inject constructor(
             QuestionType.MULTI_CHOICE -> draft.options.mapIndexed { index, text -> text to (index in draft.correctOptionIndices) }
             else -> emptyList()
         }
+        if (live && (_uiState.value.selectedQuestionIds.size >= LIVE_QUIZ_QUESTION_LIMIT ||
+                draft.isUngraded || optionPairs.none { it.second })) {
+            val message = if (_uiState.value.selectedQuestionIds.size >= LIVE_QUIZ_QUESTION_LIMIT) {
+                "Choose up to $LIVE_QUIZ_QUESTION_LIMIT questions for this live quiz."
+            } else "Select a correct answer for this live question."
+            _uiState.value = _uiState.value.copy(errorMessage = message)
+            return
+        }
         if (draft.type == QuestionType.SINGLE_CHOICE || draft.type == QuestionType.MULTI_CHOICE) {
             if (draft.options.any { it.isBlank() } || draft.options.size < 2) {
                 _uiState.value = _uiState.value.copy(errorMessage = "Fill in at least 2 answer options.")
@@ -492,6 +637,13 @@ class CreateQuizViewModel @Inject constructor(
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSavingQuestion = true, errorMessage = null)
+            val imageUrl = when (val image = saveImage(userId, draft.imageUri)) {
+                is AppResult.Success -> image.data
+                is AppResult.Error -> {
+                    _uiState.value = _uiState.value.copy(isSavingQuestion = false, errorMessage = image.message)
+                    return@launch
+                }
+            }
             val result = questionRepository.createQuestion(
                 userId = userId,
                 text = draft.text.trim(),
@@ -503,7 +655,7 @@ class CreateQuizViewModel @Inject constructor(
                 tags = draft.tags,
                 options = optionPairs,
                 freeTextAnswer = draft.freeTextAnswer.ifBlank { null },
-                imageUrl = null,
+                imageUrl = imageUrl,
                 isUngraded = draft.isUngraded
             )
             when (result) {
@@ -527,8 +679,8 @@ class CreateQuizViewModel @Inject constructor(
     fun onSendResultEmailChange(value: Boolean) { _uiState.value = _uiState.value.copy(sendResultEmail = value) }
     fun onAllowResultPdfChange(value: Boolean) { _uiState.value = _uiState.value.copy(allowResultPdf = value) }
     fun onShowLeaderboardChange(value: Boolean) { _uiState.value = _uiState.value.copy(showLeaderboard = value) }
-    fun onIssueCertificateChange(value: Boolean) { _uiState.value = _uiState.value.copy(issueCertificate = value) }
-    fun onCertificatePassScoreChange(value: Int) { _uiState.value = _uiState.value.copy(certificatePassScore = value) }
+    fun onLiveAnswerTimerChange(value: Boolean) { _uiState.value = _uiState.value.copy(liveAnswerTimer = value) }
+    fun onLiveShowCorrectAnswerChange(value: Boolean) { _uiState.value = _uiState.value.copy(liveShowCorrectAnswer = value) }
     fun onShowContactDetailsChange(value: Boolean) { _uiState.value = _uiState.value.copy(showContactDetails = value) }
     fun onInstructionsChange(value: String) { _uiState.value = _uiState.value.copy(instructions = value) }
     fun onQuizColorChange(value: String) { _uiState.value = _uiState.value.copy(quizColor = value) }
@@ -552,17 +704,49 @@ class CreateQuizViewModel @Inject constructor(
     fun onSelectedGroupIdChange(value: String) { _uiState.value = _uiState.value.copy(selectedGroupId = value) }
 
     // ---- Step 4 ----
-    fun submit() {
+    fun toggleFilteredLiveQuestions() {
         val state = _uiState.value
+        if (!live || state.isSubmitting) return
+        val visible = state.filteredQuestionBank.map { it.id }.toSet()
+        val selected = state.selectedQuestionIds
+        val updated = if (selected.containsAll(visible)) selected - visible else (selected + visible).distinct()
+        if (updated.size > LIVE_QUIZ_QUESTION_LIMIT) {
+            _uiState.value = state.copy(errorMessage = "Choose up to $LIVE_QUIZ_QUESTION_LIMIT questions. Narrow the search to select fewer.")
+            return
+        }
+        _uiState.value = state.copy(selectedQuestionIds = updated, errorMessage = null)
+    }
+
+    fun submit(saveLiveDraft: Boolean = false) {
+        val state = _uiState.value
+        if (state.isSubmitting || (live && state.resultQuizId != null)) return
+        if (live) {
+            submitLiveQuiz(state, saveLiveDraft)
+            return
+        }
         if (state.scheduleError != null) {
             _uiState.value = state.copy(errorMessage = state.scheduleError)
             return
         }
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSubmitting = true, errorMessage = null)
+            val userId = authRepository.currentUserId()
+            if (userId == null) {
+                _uiState.value = _uiState.value.copy(isSubmitting = false, errorMessage = "You're not signed in.")
+                return@launch
+            }
+            val coverUrl = when (val image = saveImage(userId, state.coverImageUri)) {
+                is AppResult.Success -> image.data ?: state.coverImageUrl
+                is AppResult.Error -> {
+                    _uiState.value = _uiState.value.copy(isSubmitting = false, errorMessage = image.message)
+                    return@launch
+                }
+            }
             val spec = NewQuizSpec(
                 title = state.title.trim(),
                 description = state.description.trim().ifBlank { null },
+                coverImageUrl = coverUrl,
+                updateCoverImage = state.coverImageChanged,
                 timeLimit = if (state.timeLimitType == "overall") state.timeLimitMinutes else null,
                 timeLimitType = state.timeLimitType,
                 timePerQuestion = if (state.timeLimitType == "per_question") state.timePerQuestionSeconds else null,
@@ -573,6 +757,8 @@ class CreateQuizViewModel @Inject constructor(
                 showLeaderboard = state.showLeaderboard,
                 issueCertificate = state.issueCertificate,
                 certificatePassScore = if (state.issueCertificate) state.certificatePassScore else null,
+                certificateTemplateId = state.certificateTemplateId.takeIf { state.issueCertificate },
+                updateCertificateTemplate = true,
                 showContactDetails = state.showContactDetails,
                 instructions = state.instructions.trim().ifBlank { null },
                 quizColor = state.quizColor,
@@ -592,17 +778,12 @@ class CreateQuizViewModel @Inject constructor(
             val result = if (editQuizId != null) {
                 quizRepository.updateQuiz(editQuizId, spec, state.selectedQuestionIds)
             } else {
-                val userId = authRepository.currentUserId()
-                if (userId == null) {
-                    _uiState.value = _uiState.value.copy(isSubmitting = false, errorMessage = "You're not signed in.")
-                    return@launch
-                }
                 quizRepository.createQuiz(userId, spec, state.selectedQuestionIds)
             }
 
             when (result) {
                 is AppResult.Success -> {
-                    _uiState.value = _uiState.value.copy(isSubmitting = false, resultQuiz = result.data)
+                    _uiState.value = _uiState.value.copy(isSubmitting = false, resultQuizId = result.data.id)
                     dashboardStateCache.needsRefresh = true
                     if (editQuizId == null) {
                         analyticsLogger.logQuizCreated(
@@ -617,5 +798,33 @@ class CreateQuizViewModel @Inject constructor(
                     _uiState.value.copy(isSubmitting = false, errorMessage = result.message)
             }
         }
+    }
+
+    private fun submitLiveQuiz(state: CreateQuizUiState, saveDraft: Boolean) {
+        if (!state.canGoNextFromDetails || !state.canGoNextFromQuestions) return
+        _uiState.value = state.copy(isSubmitting = true, errorMessage = null)
+        viewModelScope.launch {
+            try {
+                val spec = LiveQuizSpec(
+                    title = state.title,
+                    description = state.description,
+                    timed = state.liveAnswerTimer,
+                    secondsPerQuestion = state.timePerQuestionSeconds,
+                    showLeaderboard = state.showLeaderboard,
+                    showCorrectAnswer = state.liveShowCorrectAnswer
+                )
+                val id = teachingToolsRepository.createLiveQuiz(spec, state.selectedQuestionIds)
+                _uiState.value = _uiState.value.copy(isSubmitting = false, resultQuizId = id, savedLiveDraft = saveDraft)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                val message = (error as? StudioFailure)?.message ?: "Couldn’t create the live quiz. Try again."
+                _uiState.value = _uiState.value.copy(isSubmitting = false, errorMessage = message)
+            }
+        }
+    }
+
+    private suspend fun saveImage(userId: String, uri: Uri?): AppResult<String?> {
+        return if (uri == null) AppResult.Success(null) else assessmentImageRepository.upload(userId, uri)
     }
 }

@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.quizmaker.android.core.analytics.AnalyticsLogger
 import com.quizmaker.android.core.network.AppResult
 import com.quizmaker.android.data.model.Quiz
+import com.quizmaker.android.data.model.QuizDetailViewData
+import com.quizmaker.android.repository.QuizDetailViewRepository
 import com.quizmaker.android.data.model.QuizAiSummary
 import com.quizmaker.android.repository.AuthRepository
 import com.quizmaker.android.repository.QuizAiSummaryRepository
@@ -55,6 +57,7 @@ data class QuizListUiState(
 class QuizListViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val quizRepository: QuizRepository,
+    private val details: QuizDetailViewRepository,
     private val quizAiSummaryRepository: QuizAiSummaryRepository,
     private val analyticsLogger: AnalyticsLogger,
     private val pdfBrandingProvider: PdfBrandingProvider
@@ -64,6 +67,7 @@ class QuizListViewModel @Inject constructor(
     val uiState: StateFlow<QuizListUiState> = _uiState.asStateFlow()
 
     private var searchJob: Job? = null
+    private var pageJob: Job? = null
 
     init {
         refresh()
@@ -94,8 +98,9 @@ class QuizListViewModel @Inject constructor(
     /** Reloads the first page from scratch — used on entry and after a create/edit/delete/duplicate. */
     fun refresh() {
         val userId = authRepository.currentUserId() ?: return
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null, endReached = false)
+        pageJob?.cancel()
+        pageJob = viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, isLoadingMore = false, errorMessage = null, endReached = false)
             when (val result = quizRepository.getQuizzesPage(userId, offset = 0)) {
                 is AppResult.Success -> {
                     _uiState.value = _uiState.value.copy(
@@ -103,6 +108,7 @@ class QuizListViewModel @Inject constructor(
                         allQuizzes = result.data,
                         endReached = result.data.size < QuizRepository.PAGE_SIZE
                     )
+                    if (_uiState.value.searchQuery.isNotBlank()) onSearchQueryChange(_uiState.value.searchQuery)
                     loadCounts(result.data.map { it.id })
                     prefetchAiSummaries(result.data)
                 }
@@ -117,7 +123,7 @@ class QuizListViewModel @Inject constructor(
         val state = _uiState.value
         if (state.isLoading || state.isLoadingMore || state.endReached || state.searchQuery.isNotBlank()) return
         val userId = authRepository.currentUserId() ?: return
-        viewModelScope.launch {
+        pageJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoadingMore = true)
             when (val result = quizRepository.getQuizzesPage(userId, offset = _uiState.value.allQuizzes.size)) {
                 is AppResult.Success -> {
@@ -139,13 +145,13 @@ class QuizListViewModel @Inject constructor(
         viewModelScope.launch {
             val questionCounts = (quizRepository.getQuestionCountsForQuizzes(quizIds) as? AppResult.Success)?.data
             if (questionCounts != null) {
-                _uiState.value = _uiState.value.copy(questionCounts = _uiState.value.questionCounts + questionCounts)
+                _uiState.value = _uiState.value.copy(questionCounts = _uiState.value.questionCounts + quizIds.associateWith { questionCounts[it] ?: 0 })
             }
         }
         viewModelScope.launch {
             val responseCounts = (quizRepository.getResponseCountsForQuizzes(quizIds) as? AppResult.Success)?.data
             if (responseCounts != null) {
-                _uiState.value = _uiState.value.copy(responseCounts = _uiState.value.responseCounts + responseCounts)
+                _uiState.value = _uiState.value.copy(responseCounts = _uiState.value.responseCounts + quizIds.associateWith { responseCounts[it] ?: 0 })
             }
         }
     }
@@ -242,6 +248,26 @@ class QuizListViewModel @Inject constructor(
                 is AppResult.Error -> Unit
             }
         }
+    }
+
+    suspend fun resultsForExport(quizId: String): AppResult<QuizDetailViewData> {
+        val summary = when (val result = details.getSummary(quizId)) {
+            is AppResult.Success -> result.data
+            is AppResult.Error -> return result
+        }
+        val rows = when (val result = details.getAllRows(quizId, summary.gradedCount)) {
+            is AppResult.Success -> result.data
+            is AppResult.Error -> return result
+        }
+        return AppResult.Success(QuizDetailViewData(
+            quizTitle = summary.quizTitle,
+            gradedCount = summary.gradedCount,
+            allowMultipleAttempts = summary.allowMultipleAttempts,
+            totalResponses = rows.size,
+            averageScore = summary.averageScore,
+            averageTimeSeconds = summary.averageTimeSeconds,
+            rows = rows
+        ))
     }
 
     suspend fun getPdfBranding(): PdfBranding = pdfBrandingProvider.get()

@@ -246,8 +246,23 @@ object MasterPaperPdfExporter {
         var canvas = page.canvas
         var y = PdfLetterhead.draw(canvas, MARGIN, PAGE_WIDTH - MARGIN, MARGIN, branding)
 
-        fun newPage() {
+        val subtitle = when (mode) {
+            MasterPaperMode.OFFLINE -> "Offline Exam Paper"
+            MasterPaperMode.WITH_ANSWERS -> "Master Paper with Answer Key"
+            MasterPaperMode.WITHOUT_ANSWERS -> "Question Paper"
+        }
+
+        fun finishPage() {
+            val bottom = PAGE_HEIGHT - 17f
+            canvas.drawLine(MARGIN, bottom - 11f, PAGE_WIDTH - MARGIN, bottom - 11f, linePaint)
+            canvas.drawText(subtitle, MARGIN, bottom, footerPaint)
+            val label = "Page $pageNumber"
+            canvas.drawText(label, PAGE_WIDTH - MARGIN - footerPaint.measureText(label), bottom, footerPaint)
             document.finishPage(page)
+        }
+
+        fun newPage() {
+            finishPage()
             pageNumber += 1
             page = document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
             canvas = page.canvas
@@ -265,14 +280,11 @@ object MasterPaperPdfExporter {
             y = canvas.drawTextLine(line, MARGIN, y, titlePaint, 1.15f)
         }
         y += 4f
-        val subtitle = when (mode) {
-            MasterPaperMode.OFFLINE -> "Offline Exam Paper"
-            MasterPaperMode.WITH_ANSWERS -> "Master Paper with Answer Key"
-            MasterPaperMode.WITHOUT_ANSWERS -> "Question Paper"
-        }
-        y = canvas.drawTextLine(subtitle, MARGIN, y, subtitlePaint, 1.3f)
-        y = canvas.drawTextLine("Total: ${questions.size} Questions", MARGIN, y, subtitlePaint, 1.3f)
-        y += 8f
+        val count = if (questions.size == 1) "1 question" else "${questions.size} questions"
+        canvas.drawTextLine(count, PAGE_WIDTH - MARGIN - subtitlePaint.measureText(count), y, subtitlePaint)
+        y = canvas.drawTextLine(subtitle, MARGIN, y, subtitlePaint)
+        canvas.drawLine(MARGIN, y + 3f, PAGE_WIDTH - MARGIN, y + 3f, if (badgeFilled) numberRulePaint else linePaint)
+        y += 15f
 
         if (mode == MasterPaperMode.OFFLINE) {
             val fieldsTop = y
@@ -296,20 +308,23 @@ object MasterPaperPdfExporter {
             checkPage(estimatedHeight)
 
             val badgeTop = y
+            val number = "Q${index + 1}"
+            val badgeWidth = maxOf(24f, numberTextPaint.measureText(number) + 8f)
             when {
-                badgeFilled -> canvas.drawRect(MARGIN, badgeTop, MARGIN + 22f, badgeTop + 14f, numberBgPaint)
-                template == ReportTemplate.CLASSIC -> canvas.drawLine(MARGIN, badgeTop + 14f, MARGIN + 22f, badgeTop + 14f, numberRulePaint)
-                else -> canvas.drawRect(MARGIN, badgeTop, MARGIN + 22f, badgeTop + 14f, numberOutlinePaint) // MINIMAL
+                badgeFilled -> canvas.drawRect(MARGIN, badgeTop, MARGIN + badgeWidth, badgeTop + 14f, numberBgPaint)
+                template == ReportTemplate.CLASSIC -> canvas.drawLine(MARGIN, badgeTop + 14f, MARGIN + badgeWidth, badgeTop + 14f, numberRulePaint)
+                else -> canvas.drawRect(MARGIN, badgeTop, MARGIN + badgeWidth, badgeTop + 14f, numberOutlinePaint) // MINIMAL
             }
-            canvas.drawText("Q${index + 1}", MARGIN + 3f, badgeTop + 10.5f, numberTextPaint)
+            canvas.drawText(number, MARGIN + 4f, badgeTop + 10.5f, numberTextPaint)
             val typeLabel = when (q.type) {
                 QuestionType.MULTI_CHOICE -> "Multiple Select"
                 QuestionType.FREE_TEXT -> "Free Text"
                 QuestionType.FILL_IN_BLANK -> "Fill in the Blank"
                 QuestionType.SINGLE_CHOICE -> "Single Choice"
             }
-            canvas.drawText(typeLabel, MARGIN + 28f, badgeTop + 10f, typeBadgePaint)
-            canvas.drawText("${q.points.formatPoints()} pt${if (q.points > 1) "s" else ""}", MARGIN + 130f, badgeTop + 10f, pointsPaint)
+            canvas.drawText(typeLabel, MARGIN + badgeWidth + 7f, badgeTop + 10f, typeBadgePaint)
+            val points = "${q.points.formatPoints()} pt${if (q.points > 1) "s" else ""}"
+            canvas.drawText(points, PAGE_WIDTH - MARGIN - pointsPaint.measureText(points), badgeTop + 10f, pointsPaint)
             y += 22f
 
             qLines.forEach { line ->
@@ -320,34 +335,42 @@ object MasterPaperPdfExporter {
             when (q.type) {
                 QuestionType.SINGLE_CHOICE, QuestionType.MULTI_CHOICE -> {
                     q.options.forEachIndexed { optIndex, opt ->
-                        checkPage(optionLineHeight)
-                        val isCorrect = opt.isCorrect
-                        val rowTop = y
-                        val rowHeight = optionLineHeight
-                        if (isCorrect && showAnswers) {
-                            canvas.drawRect(MARGIN + 2f, rowTop, MARGIN + CONTENT_WIDTH - 2f, rowTop + rowHeight, correctBgPaint)
+                        val highlight = opt.isCorrect && showAnswers
+                        val paint = if (highlight) correctOptionPaint else optionPaint
+                        val prefix = "${'A' + optIndex}. "
+                        val left = MARGIN + 6f + paint.measureText(prefix)
+                        val right = PAGE_WIDTH - MARGIN - if (highlight) 62f else 8f
+                        val spacing = paint.measureText(" ")
+                        val lines = wrapMixedWords(resolveMixedWords(opt.text, paint), spacing, right - left)
+                        val heights = lines.map { line ->
+                            val formula = line.maxOfOrNull { word ->
+                                word.filterIsInstance<TextFragment.Formula>().maxOfOrNull { it.height } ?: 0f
+                            } ?: 0f
+                            maxOf(paint.lineHeight(), formula * 1.15f)
                         }
-                        val label = ('A' + optIndex)
-                        val paint = if (isCorrect && showAnswers) correctOptionPaint else optionPaint
-                        val baselineY = rowTop + rowHeight / 2f - (paint.fontMetrics.ascent + paint.fontMetrics.descent) / 2f
-                        val prefix = "$label. "
-                        canvas.drawText(prefix, MARGIN + 6f, baselineY, paint)
-                        canvas.drawMixedRun(
-                            resolveMixedWords(opt.text, paint),
-                            MARGIN + 6f + paint.measureText(prefix),
-                            baselineY,
-                            paint,
-                            optionSpaceWidth
-                        )
-                        if (isCorrect && showAnswers) {
-                            canvas.drawText("✓ Correct", MARGIN + CONTENT_WIDTH - 55f, baselineY, correctOptionPaint)
+                        val blockHeight = heights.sum() + 4f
+                        if (blockHeight <= PAGE_HEIGHT - 2 * MARGIN) checkPage(blockHeight)
+                        lines.forEachIndexed { lineIndex, line ->
+                            val height = heights[lineIndex] + 4f / lines.size
+                            checkPage(height)
+                            if (highlight) canvas.drawRect(MARGIN + 2f, y, PAGE_WIDTH - MARGIN - 2f, y + height, correctBgPaint)
+                            val baseline = y + (height - paint.fontMetrics.ascent - paint.fontMetrics.descent) / 2f
+                            if (lineIndex == 0) {
+                                canvas.drawText(prefix, MARGIN + 6f, baseline, paint)
+                                if (highlight) canvas.drawText("✓ Correct", PAGE_WIDTH - MARGIN - 55f, baseline, paint)
+                            }
+                            canvas.drawMixedRun(line, left, baseline, paint, spacing)
+                            y += height
                         }
-                        y += rowHeight
                     }
                 }
                 else -> {
                     val answerHeight = optionLineHeight
-                    checkPage(if (mode == MasterPaperMode.OFFLINE) answerHeight * 3 else answerHeight)
+                    checkPage(answerHeight * when (mode) {
+                        MasterPaperMode.OFFLINE -> 3
+                        MasterPaperMode.WITHOUT_ANSWERS -> 2
+                        MasterPaperMode.WITH_ANSWERS -> 1
+                    })
                     if (showAnswers) {
                         val rowTop = y
                         canvas.drawRect(MARGIN + 2f, rowTop, MARGIN + CONTENT_WIDTH - 2f, rowTop + answerHeight, correctBgPaint)
@@ -394,7 +417,7 @@ object MasterPaperPdfExporter {
             MARGIN, y, footerPaint, 1.3f
         )
 
-        document.finishPage(page)
+        finishPage()
 
         val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
         val safeName = quizTitle.ifBlank { "quiz" }.replace(Regex("[^A-Za-z0-9]+"), "_")

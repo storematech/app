@@ -1,5 +1,29 @@
 package com.quizmaker.android.ui.quizcreate
 
+import com.quizmaker.android.ui.common.YunoAlertDialog
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import com.quizmaker.android.ui.studio.LiveHero
+import com.quizmaker.android.ui.studio.LivePrimary
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.key
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,6 +32,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -39,20 +64,21 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip as DurationChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -63,6 +89,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,12 +99,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImage
 import com.quizmaker.android.core.theme.AppBackground
 import com.quizmaker.android.core.theme.BorderGray
 import com.quizmaker.android.core.theme.BrandIndigo
@@ -90,12 +123,11 @@ import com.quizmaker.android.core.theme.TextPrimary
 import com.quizmaker.android.core.theme.TextSecondary
 import com.quizmaker.android.data.model.Group
 import com.quizmaker.android.data.model.Question
+import com.quizmaker.android.ui.common.playInteractionFeedback
 import com.quizmaker.android.util.formatPoints
 import com.quizmaker.android.data.model.QuestionDifficulty
 import com.quizmaker.android.data.model.QuestionType
 import com.quizmaker.android.data.model.QuizNameSuggestion
-import com.quizmaker.android.ui.aiquiz.MAX_AI_QUESTION_COUNT
-import com.quizmaker.android.ui.aiquiz.MIN_AI_QUESTION_COUNT
 import com.quizmaker.android.ui.common.BlurBehindDialog
 import com.quizmaker.android.ui.common.DateTimePickerField
 import com.quizmaker.android.ui.common.EmptyState
@@ -109,6 +141,7 @@ import com.quizmaker.android.ui.common.QuestionTypeOption
 import com.quizmaker.android.ui.common.SettingsRow
 import com.quizmaker.android.ui.common.TrialPaywallSheet
 import com.quizmaker.android.ui.common.elevatedSurface
+import kotlin.math.roundToInt
 
 private val STEP_LABELS = listOf("Details", "Questions", "Settings", "Review")
 
@@ -118,15 +151,36 @@ fun CreateQuizScreen(
     onNavigateBack: () -> Unit,
     onQuizCreated: (String) -> Unit,
     onOpenPricing: () -> Unit = {},
+    onGuideStep: (String) -> Unit = {},
     viewModel: CreateQuizViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    LaunchedEffect(uiState.step) {
+        onGuideStep(when (uiState.step) {
+            CreateQuizStep.DETAILS -> "create"
+            CreateQuizStep.QUESTIONS -> "choosequestions"
+            CreateQuizStep.SETTINGS -> "quizsettings"
+            CreateQuizStep.REVIEW -> "quizreview"
+        })
+    }
+    val feedbackView = LocalView.current
+    var confirmedQuizId by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Both new-quiz and edit-quiz completion just hand off to the caller — for a new quiz, that's
-    // NavGraph navigating to the dedicated Screen.QuizCreated route (QR/share/Master Paper), not
+    // NavGraph navigating to the dedicated Screen.QuizCreated route, not
     // an inline screen here (there used to be one; removed so only one "quiz created" screen shows).
-    LaunchedEffect(uiState.resultQuiz) {
-        uiState.resultQuiz?.let { onQuizCreated(it.id) }
+    LaunchedEffect(uiState.resultQuizId) {
+        uiState.resultQuizId?.let { quizId ->
+            if (confirmedQuizId != quizId) {
+                confirmedQuizId = quizId
+                feedbackView.playInteractionFeedback(confirmation = true, sound = true)
+            }
+            if (uiState.savedLiveDraft) onNavigateBack() else onQuizCreated(quizId)
+        }
+    }
+
+    BackHandler(uiState.isLiveQuiz && (uiState.isSubmitting || uiState.step != CreateQuizStep.DETAILS)) {
+        if (!uiState.isSubmitting) viewModel.goBack()
     }
 
     if (uiState.isLoadingForEdit) {
@@ -144,24 +198,55 @@ fun CreateQuizScreen(
             // Scaffold's topBar slot gets no automatic system-bar inset padding on its own (only
             // material3's own TopAppBar composable applies that internally) — since the app runs
             // edge-to-edge, without this the back button rendered partly under the status bar.
-            Column(modifier = Modifier.background(AppBackground).statusBarsPadding()) {
+            Column(modifier = Modifier.background(if (uiState.isLiveQuiz) BrandIndigoLight else SurfaceWhite).statusBarsPadding()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(if (uiState.isLiveQuiz) 12.dp else 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (uiState.isLiveQuiz) 12.dp else 0.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = {
-                        if (uiState.step == CreateQuizStep.DETAILS) onNavigateBack() else viewModel.goBack()
-                    }) {
+                    IconButton(enabled = !uiState.isSubmitting,
+                        modifier = if (uiState.isLiveQuiz) Modifier.background(SurfaceWhite, RoundedCornerShape(15.dp)) else Modifier,
+                        onClick = {
+                            if (uiState.step == CreateQuizStep.DETAILS) onNavigateBack() else viewModel.goBack()
+                        }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                    Text(
+                        when {
+                            uiState.isLiveQuiz -> "Create live quiz"
+                            uiState.isEditMode -> "Edit quiz"
+                            else -> "Create quiz"
+                        },
+                        modifier = Modifier.weight(1f),
+                        fontFamily = PoppinsFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                    if (uiState.isLiveQuiz) {
+                        IconButton(onClick = { viewModel.openAiQuestionSheet(generateQuizDetails = true) },
+                            enabled = !uiState.isSubmitting) {
+                            Icon(Icons.Default.AutoAwesome, "Draft with AI", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    } else if (!uiState.isEditMode) TextButton(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.textButtonColors(containerColor = BrandIndigoLight, contentColor = BrandIndigo),
+                        onClick = { viewModel.openAiQuestionSheet(generateQuizDetails = true) },
+                        enabled = !uiState.isSubmitting
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Draft with AI", fontSize = 12.sp)
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-                StepIndicator(currentIndex = uiState.step.ordinal)
+                StepIndicator(currentIndex = uiState.step.ordinal, live = uiState.isLiveQuiz)
                 Spacer(Modifier.height(12.dp))
             }
         },
         bottomBar = {
-            Row(
+            if (uiState.isLiveQuiz) {
+                LiveCreationActions(uiState, viewModel)
+            } else Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(SurfaceWhite)
@@ -170,17 +255,10 @@ fun CreateQuizScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (uiState.step != CreateQuizStep.DETAILS) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp)
-                            .clip(RoundedCornerShape(50))
-                            .border(1.dp, BorderGray, RoundedCornerShape(50))
-                            .clickable(onClick = viewModel::goBack),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("Back", color = TextPrimary, fontWeight = FontWeight.Bold)
-                    }
+                    IconButton(
+                        onClick = viewModel::goBack, enabled = !uiState.isSubmitting,
+                        modifier = Modifier.size(52.dp).border(1.dp, BorderGray, RoundedCornerShape(14.dp))
+                    ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Previous step", tint = TextPrimary) }
                 }
                 val canProceed = when (uiState.step) {
                     CreateQuizStep.DETAILS -> uiState.canGoNextFromDetails
@@ -188,7 +266,10 @@ fun CreateQuizScreen(
                     CreateQuizStep.SETTINGS -> true
                     CreateQuizStep.REVIEW -> !uiState.isSubmitting
                 }
-                val reviewLabel = if (uiState.isEditMode) "Save Changes" else "Create Quiz"
+                val reviewLabel = when {
+                    uiState.isEditMode -> "Save Changes"
+                    else -> "Create Quiz"
+                }
                 val showQuickPublish = uiState.step == CreateQuizStep.DETAILS && viewModel.isQuickPublishAvailable
                 if (showQuickPublish) {
                     // Secondary-styled "Next" (same visual weight as the "Back" button elsewhere in
@@ -200,25 +281,35 @@ fun CreateQuizScreen(
                             .height(52.dp)
                             .clip(RoundedCornerShape(50))
                             .border(1.dp, BorderGray, RoundedCornerShape(50))
-                            .clickable(onClick = viewModel::goNext),
+                            .clickable(enabled = !uiState.isSubmitting && canProceed, onClick = viewModel::goNext),
                         contentAlignment = Alignment.Center
                     ) {
                         Text("Next", color = TextPrimary, fontWeight = FontWeight.Bold)
                     }
                 }
-                GradientButton(
-                    text = when {
-                        uiState.step == CreateQuizStep.REVIEW -> reviewLabel
-                        showQuickPublish -> "Publish Now"
-                        else -> "Next"
-                    },
-                    onClick = {
-                        if (uiState.step == CreateQuizStep.REVIEW || showQuickPublish) viewModel.submit() else viewModel.goNext()
-                    },
-                    enabled = canProceed,
-                    loading = uiState.isSubmitting,
-                    modifier = Modifier.weight(if (uiState.step == CreateQuizStep.DETAILS && !showQuickPublish) 1f else 1.4f)
-                )
+                val finalAction = uiState.step == CreateQuizStep.REVIEW || showQuickPublish
+                Button(
+                    onClick = { if (finalAction) viewModel.submit() else viewModel.goNext() },
+                    enabled = canProceed && !uiState.isSubmitting,
+                    modifier = Modifier.weight(1.4f).heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandIndigo, contentColor = Color.White)
+                ) {
+                    if (uiState.isSubmitting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else {
+                        Text(when {
+                            showQuickPublish -> "Publish now"
+                            uiState.step == CreateQuizStep.DETAILS -> "Choose questions"
+                            uiState.step == CreateQuizStep.QUESTIONS -> "Quiz settings"
+                            uiState.step == CreateQuizStep.SETTINGS -> "Review quiz"
+                            else -> reviewLabel
+                        }, fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)
+                        if (!finalAction) {
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(20.dp))
+                        }
+                    }
+                }
             }
         }
     ) { padding ->
@@ -227,20 +318,20 @@ fun CreateQuizScreen(
         // froze the UI for a second or two right after tapping Next). A LazyColumn needs bounded
         // height, so unlike the other steps it isn't nested inside the outer verticalScroll.
         if (uiState.step == CreateQuizStep.QUESTIONS) {
-            Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
+            Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp).padding(top = 14.dp)) {
                 uiState.errorMessage?.let {
                     ErrorBanner(message = it)
                     Spacer(Modifier.height(16.dp))
                 }
                 QuestionsStep(uiState, viewModel, modifier = Modifier.weight(1f))
             }
-        } else {
+        } else key(uiState.step) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = 20.dp)
-                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .verticalScroll(rememberScrollState()).padding(top = 14.dp)
             ) {
                 uiState.errorMessage?.let {
                     ErrorBanner(message = it)
@@ -249,8 +340,8 @@ fun CreateQuizScreen(
 
                 when (uiState.step) {
                     CreateQuizStep.DETAILS -> DetailsStep(uiState, viewModel)
-                    CreateQuizStep.SETTINGS -> SettingsStep(uiState, viewModel)
-                    CreateQuizStep.REVIEW -> ReviewStep(uiState, isEditMode = uiState.isEditMode)
+                    CreateQuizStep.SETTINGS -> if (uiState.isLiveQuiz) LiveQuizSettings(uiState, viewModel) else SettingsStep(uiState, viewModel)
+                    CreateQuizStep.REVIEW -> ReviewStep(uiState, viewModel::goToStep)
                     CreateQuizStep.QUESTIONS -> Unit
                 }
                 Spacer(Modifier.height(24.dp))
@@ -263,63 +354,57 @@ fun CreateQuizScreen(
     }
 
     if (uiState.showAiQuestionSheet) {
-        AiQuestionSheet(uiState = uiState, viewModel = viewModel)
+        QuizAiDraftSheet(uiState = uiState, viewModel = viewModel)
     }
 }
 
 @Composable
-private fun StepIndicator(currentIndex: Int) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        STEP_LABELS.forEachIndexed { index, _ ->
-            val done = index < currentIndex
-            val current = index == currentIndex
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(if (done || current) BrandIndigo else BorderGray),
-                contentAlignment = Alignment.Center
-            ) {
-                if (done) {
-                    Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                } else {
-                    Text(
-                        "${index + 1}",
-                        color = if (current) Color.White else TextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+internal fun StepIndicator(currentIndex: Int, live: Boolean = false, labels: List<String> = STEP_LABELS) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        labels.forEachIndexed { index, original ->
+            val label = if (live && index == STEP_LABELS.lastIndex) "Share" else original
+            val active = index == currentIndex
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                val color = when {
+                    active || (live && index < currentIndex) -> BrandIndigo
+                    index < currentIndex -> BrandIndigo.copy(alpha = .4f)
+                    else -> BorderGray
                 }
-            }
-            if (index != STEP_LABELS.lastIndex) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(2.dp)
-                        .background(if (done) BrandIndigo else BorderGray)
-                )
+                Box(Modifier.fillMaxWidth().height(4.dp).background(color, CircleShape))
+                Spacer(Modifier.height(6.dp))
+                Text(label, color = if (active) BrandIndigo else TextSecondary, fontSize = 11.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
             }
         }
     }
 }
 
 @Composable
-private fun SectionCard(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(title, fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextPrimary)
-        Spacer(Modifier.height(10.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .elevatedSurface(shape = RoundedCornerShape(20.dp))
-                .padding(16.dp),
-            content = content
-        )
-        Spacer(Modifier.height(20.dp))
+private fun SectionCard(
+    title: String,
+    icon: ImageVector? = null,
+    collapsible: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var expanded by rememberSaveable { mutableStateOf(!collapsible) }
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(SurfaceWhite).border(1.dp, BorderGray, shape)) {
+        if (title.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth()
+                .then(if (collapsible) Modifier.clickable { expanded = !expanded } else Modifier)
+                .padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                icon?.let { Icon(it, null, Modifier.size(20.dp), tint = BrandIndigo) }
+                Text(title, Modifier.weight(1f), fontFamily = PoppinsFamily,
+                    fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = TextPrimary)
+                if (collapsible) Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    if (expanded) "Collapse" else "Expand", tint = TextSecondary)
+            }
+        }
+        if (expanded || !collapsible) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            .padding(top = if (title.isEmpty()) 16.dp else 0.dp, bottom = 16.dp), content = content)
     }
+    Spacer(Modifier.height(12.dp))
 }
 
 @Composable
@@ -327,7 +412,7 @@ private fun SegmentedToggle(options: List<Pair<String, String>>, selected: Strin
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(12.dp))
             .background(AppBackground)
             .padding(4.dp)
     ) {
@@ -336,13 +421,13 @@ private fun SegmentedToggle(options: List<Pair<String, String>>, selected: Strin
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (isSelected) BrandIndigo else Color.Transparent)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) SurfaceWhite else Color.Transparent)
                     .clickable { onSelect(value) }
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(label, color = if (isSelected) Color.White else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(label, color = if (isSelected) MaterialTheme.colorScheme.primary else TextSecondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
         }
     }
@@ -350,11 +435,25 @@ private fun SegmentedToggle(options: List<Pair<String, String>>, selected: Strin
 
 @Composable
 private fun DetailsStep(uiState: CreateQuizUiState, viewModel: CreateQuizViewModel) {
-    SectionCard(title = "Quiz Info") {
+    if (uiState.isLiveQuiz) {
+        LiveHero("Quiz details", "Give your live quiz a name players will recognise.")
+        Spacer(Modifier.height(16.dp))
+    }
+    var ideas by rememberSaveable { mutableStateOf(false) }
+    SectionCard(title = "") {
+        if (!uiState.isLiveQuiz) {
+            QuizCover(uiState.coverImageUri ?: uiState.coverImageUrl, enabled = !uiState.isSubmitting, onChange = viewModel::onCoverImageChange)
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Quiz title", Modifier.weight(1f), color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            if (!uiState.isEditMode && uiState.quizNameSuggestions.isNotEmpty()) {
+                TextButton(onClick = { ideas = !ideas }) { Text("Title ideas", fontSize = 12.sp) }
+            }
+        }
         OutlinedTextField(
             value = uiState.title,
             onValueChange = viewModel::onTitleChange,
-            label = { Text("Quiz title") },
+            placeholder = { Text("Enter a quiz title") },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
@@ -367,11 +466,7 @@ private fun DetailsStep(uiState: CreateQuizUiState, viewModel: CreateQuizViewMod
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         )
-
-        // Tap-to-fill starters — only for a brand-new quiz (an edit already has a real title/
-        // description worth keeping) — so someone just exploring the app doesn't have to think of
-        // a title themselves. See CreateQuizViewModel.reshuffleQuizNameSuggestions.
-        if (!uiState.isEditMode && uiState.quizNameSuggestions.isNotEmpty()) {
+        if (ideas) {
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text("Need ideas? Tap one to fill it in", color = TextSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f))
@@ -382,41 +477,36 @@ private fun DetailsStep(uiState: CreateQuizUiState, viewModel: CreateQuizViewMod
             Spacer(Modifier.height(6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(uiState.quizNameSuggestions, key = { it.title }) { suggestion ->
-                    QuizNameSuggestionChip(suggestion = suggestion, onClick = { viewModel.applyQuizNameSuggestion(suggestion) })
+                    QuizNameSuggestionChip(suggestion = suggestion, onClick = { viewModel.applyQuizNameSuggestion(suggestion); ideas = false })
                 }
             }
         }
     }
 
-    SectionCard(title = "Timing") {
+    if (uiState.isLiveQuiz) return
+
+    SectionCard("Timing", Icons.Default.Schedule) {
         SegmentedToggle(
-            options = listOf("Overall" to "overall", "Per Question" to "per_question"),
+            options = listOf("Full quiz" to "overall", "Per question" to "per_question"),
             selected = uiState.timeLimitType,
             onSelect = viewModel::onTimeLimitTypeChange
         )
         Spacer(Modifier.height(16.dp))
         if (uiState.timeLimitType == "overall") {
-            Text("Total time (minutes, up to 3.5 hours)", color = TextSecondary, fontSize = 13.sp)
-            Spacer(Modifier.height(10.dp))
-            IntStepper(
+            QuizDurationSlider(
+                label = "Total quiz time",
                 value = uiState.timeLimitMinutes,
                 onValueChange = viewModel::onTimeLimitMinutesChange,
-                minValue = 1,
-                maxValue = MAX_TIME_LIMIT_MINUTES
+                range = 1..MAX_TIME_LIMIT_MINUTES,
+                unit = "min",
+                presets = listOf(10, 30, 60, 120)
             )
         } else {
-            Text("Seconds per question", color = TextSecondary, fontSize = 13.sp)
-            Spacer(Modifier.height(10.dp))
-            IntStepper(
-                value = uiState.timePerQuestionSeconds,
-                onValueChange = viewModel::onTimePerQuestionChange,
-                minValue = 5,
-                maxValue = 120
-            )
+            QuestionDurationSlider(uiState.timePerQuestionSeconds, viewModel::onTimePerQuestionChange)
         }
     }
 
-    SectionCard(title = "Options") {
+    SectionCard("Question order & scoring", Icons.Default.Tune, collapsible = true) {
         SettingsRow(label = "Shuffle question order per participant") {
             Switch(
                 checked = uiState.shuffleQuestions,
@@ -424,9 +514,7 @@ private fun DetailsStep(uiState: CreateQuizUiState, viewModel: CreateQuizViewMod
                 colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = BrandIndigo)
             )
         }
-    }
 
-    SectionCard(title = "Negative Marking") {
         SettingsRow(label = "Enable negative marking") {
             Switch(
                 checked = uiState.negativeMarkingMode != "none",
@@ -453,6 +541,65 @@ private fun DetailsStep(uiState: CreateQuizUiState, viewModel: CreateQuizViewMod
                 )
             } else {
                 InfoAlert("You'll set how many points to deduct for each question individually when adding it.")
+            }
+        }
+    }
+    SectionCard("Certificate", Icons.Default.WorkspacePremium, collapsible = true) {
+        SwitchSettingsRow("Issue certificate", uiState.issueCertificate, viewModel::onIssueCertificateChange, isLast = true)
+        if (uiState.issueCertificate) {
+            LaunchedEffect(Unit) { viewModel.loadCertificateTemplates() }
+            Spacer(Modifier.height(12.dp))
+            CertificateTemplatePicker(uiState, viewModel)
+            Spacer(Modifier.height(12.dp))
+            Text("Minimum score to issue (%)", color = TextSecondary, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            IntStepper(
+                value = uiState.certificatePassScore,
+                onValueChange = viewModel::onCertificatePassScoreChange,
+                minValue = 0,
+                maxValue = 100
+            )
+        }
+    }
+}
+
+@Composable
+private fun CertificateTemplatePicker(uiState: CreateQuizUiState, viewModel: CreateQuizViewModel) {
+    var expanded by remember { mutableStateOf(false) }
+    val defaultName = "Default certificate"
+    val selectedName = if (uiState.certificateTemplateId == null) {
+        defaultName
+    } else {
+        uiState.certificateTemplates.firstOrNull { it.id == uiState.certificateTemplateId }?.name ?: "Linked certificate template"
+    }
+    Text("Certificate template", color = TextSecondary, fontSize = 13.sp)
+    Box(modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = {
+                expanded = true
+                viewModel.loadCertificateTemplates()
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(selectedName, modifier = Modifier.weight(1f))
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text(defaultName) }, onClick = {
+                expanded = false
+                viewModel.onCertificateTemplateChange(null)
+            })
+            uiState.certificateTemplates.forEach { template ->
+                DropdownMenuItem(text = { Text(template.name) }, onClick = {
+                    expanded = false
+                    viewModel.onCertificateTemplateChange(template.id)
+                })
+            }
+            if (uiState.isLoadingCertificateTemplates) {
+                DropdownMenuItem(text = { Text("Loading templates…") }, onClick = {}, enabled = false)
+            }
+            if (uiState.certificateTemplatesUnavailable) {
+                DropdownMenuItem(text = { Text("Retry loading templates") }, onClick = viewModel::loadCertificateTemplates)
             }
         }
     }
@@ -506,28 +653,18 @@ private fun QuestionsStep(uiState: CreateQuizUiState, viewModel: CreateQuizViewM
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                "${uiState.selectedQuestionIds.size} selected",
-                fontFamily = PoppinsFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp,
-                color = TextPrimary
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GradientButton(
-                    text = "AI",
-                    onClick = viewModel::openAiQuestionSheet,
-                    leadingIcon = Icons.Default.AutoAwesome,
-                    height = 40.dp,
-                    modifier = Modifier.width(84.dp)
-                )
-                GradientButton(
-                    text = "New",
-                    onClick = viewModel::startNewQuestionDraft,
-                    leadingIcon = Icons.Default.Add,
-                    height = 40.dp,
-                    modifier = Modifier.width(104.dp)
-                )
+            Column(Modifier.weight(1f)) {
+                Text(if (uiState.isLiveQuiz) "Select questions" else "Question bank", color = TextPrimary, fontFamily = PoppinsFamily,
+                    fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("${uiState.selectedQuestionIds.size} selected", color = BrandIndigo, fontSize = 12.sp)
+            }
+            IconButton(onClick = { viewModel.openAiQuestionSheet() }) {
+                Icon(Icons.Default.AutoAwesome, "Generate questions with AI", tint = BrandIndigo)
+            }
+            TextButton(onClick = viewModel::startNewQuestionDraft, shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.textButtonColors(containerColor = BrandIndigoLight)) {
+                Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
+                Text("New question", fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -575,6 +712,14 @@ private fun QuestionsStep(uiState: CreateQuizUiState, viewModel: CreateQuizViewM
         Spacer(Modifier.height(14.dp))
 
         val filtered = uiState.filteredQuestionBank
+        if (uiState.isLiveQuiz && filtered.isNotEmpty() && !uiState.isLoadingQuestionBank) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Tap in quiz order", Modifier.weight(1f), color = TextSecondary, fontSize = 12.sp)
+                TextButton(onClick = viewModel::toggleFilteredLiveQuestions) {
+                    Text(if (filtered.all { it.id in uiState.selectedQuestionIds }) "Clear selection" else "Select all")
+                }
+            }
+        }
         when {
             uiState.isLoadingQuestionBank -> Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = BrandIndigo)
@@ -583,7 +728,7 @@ private fun QuestionsStep(uiState: CreateQuizUiState, viewModel: CreateQuizViewM
                 EmptyState(
                     icon = Icons.Default.Add,
                     title = "No questions yet",
-                    subtitle = "Tap New to add your first question to the bank."
+                    subtitle = "Tap New question to add your first question."
                 )
             }
             filtered.isEmpty() -> Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
@@ -602,6 +747,7 @@ private fun QuestionsStep(uiState: CreateQuizUiState, viewModel: CreateQuizViewM
                     QuestionSelectRow(
                         question = question,
                         isSelected = question.id in uiState.selectedQuestionIds,
+                        order = if (uiState.isLiveQuiz) uiState.selectedQuestionIds.indexOf(question.id) + 1 else 0,
                         onToggle = { viewModel.toggleQuestionSelected(question.id) }
                     )
                 }
@@ -612,81 +758,14 @@ private fun QuestionsStep(uiState: CreateQuizUiState, viewModel: CreateQuizViewM
     uiState.questionDraft?.let {
         NewQuestionSheet(
             draft = it,
+            liveQuiz = uiState.isLiveQuiz,
             negativeMarkingMode = uiState.negativeMarkingMode,
             isSaving = uiState.isSavingQuestion,
+            errorMessage = uiState.errorMessage,
             onUpdate = viewModel::updateDraft,
             onDismiss = viewModel::cancelNewQuestionDraft,
             onSave = viewModel::saveNewQuestion
         )
-    }
-}
-
-/**
- * Questions step's "AI" button — generates straight into this wizard's own question bank/
- * selection (see CreateQuizViewModel.generateAiQuestions), no separate review step, no leaving
- * this screen. Same ModalBottomSheet pattern as NewQuestionSheet just above.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AiQuestionSheet(uiState: CreateQuizUiState, viewModel: CreateQuizViewModel) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(onDismissRequest = viewModel::dismissAiQuestionSheet, sheetState = sheetState, containerColor = SurfaceWhite) {
-        BlurBehindDialog()
-        Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Add questions with AI", fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = TextPrimary)
-                    Text(
-                        if (uiState.title.isNotBlank()) "For \"${uiState.title}\"" else "Straight into this quiz's question list",
-                        color = TextSecondary,
-                        fontSize = 13.sp
-                    )
-                }
-                IconButton(onClick = viewModel::dismissAiQuestionSheet) {
-                    Icon(Icons.Default.Close, contentDescription = "Close")
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-
-            uiState.aiQuestionError?.let {
-                ErrorBanner(message = it)
-                Spacer(Modifier.height(12.dp))
-            }
-
-            OutlinedTextField(
-                value = uiState.aiPrompt,
-                onValueChange = viewModel::onAiPromptChange,
-                label = { Text("Topic") },
-                placeholder = { Text("e.g. Photosynthesis, chapter 4") },
-                minLines = 2,
-                maxLines = 4,
-                shape = RoundedCornerShape(14.dp),
-                enabled = !uiState.isGeneratingAiQuestions,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(16.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text("Questions", color = TextSecondary, fontSize = 13.sp)
-                IntStepper(
-                    value = uiState.aiQuestionCount,
-                    onValueChange = viewModel::onAiQuestionCountChange,
-                    minValue = MIN_AI_QUESTION_COUNT,
-                    maxValue = MAX_AI_QUESTION_COUNT
-                )
-            }
-            Spacer(Modifier.height(20.dp))
-
-            GradientButton(
-                text = "Generate",
-                onClick = viewModel::generateAiQuestions,
-                leadingIcon = Icons.Default.AutoAwesome,
-                enabled = uiState.aiPrompt.isNotBlank() && !uiState.isGeneratingAiQuestions,
-                loading = uiState.isGeneratingAiQuestions,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
     }
 }
 
@@ -705,22 +784,37 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun QuestionSelectRow(question: Question, isSelected: Boolean, onToggle: () -> Unit) {
+private fun QuestionSelectRow(question: Question, isSelected: Boolean, order: Int, onToggle: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .elevatedSurface(shape = RoundedCornerShape(16.dp), elevation = 3.dp, color = if (isSelected) BrandIndigoLight else SurfaceWhite)
+            .clip(RoundedCornerShape(15.dp))
+            .background(if (isSelected) BrandIndigoLight else SurfaceWhite)
+            .border(1.dp, if (isSelected) BrandIndigo else BorderGray, RoundedCornerShape(15.dp))
             .clickable(onClick = onToggle)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SelectionTick(isSelected = isSelected)
+        if (order > 0) {
+            Box(Modifier.size(28.dp).background(BrandIndigo, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+                Text("$order", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White)
+            }
+        } else SelectionTick(isSelected = isSelected)
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             MathText(text = question.text, color = TextPrimary, fontSize = 14.sp, maxLines = 2)
             Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilledPill(text = typeLabel(question.type))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                question.difficulty?.let {
+                    val (background, foreground) = when (it) {
+                        QuestionDifficulty.EASY -> Color(0xFFDDF6EB) to Color(0xFF116448)
+                        QuestionDifficulty.MEDIUM -> Color(0xFFFFF0D6) to Color(0xFF915214)
+                        QuestionDifficulty.HARD -> Color(0xFFF6E9FF) to Color(0xFF7334A8)
+                    }
+                    FilledPill(text = it.value.replaceFirstChar { c -> c.uppercase() },
+                        containerColor = background, contentColor = foreground)
+                }
+                Text(typeLabel(question.type), color = TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 Text("${question.points.formatPoints()} pt", color = TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
@@ -747,8 +841,10 @@ private fun SelectionTick(isSelected: Boolean) {
 @Composable
 private fun NewQuestionSheet(
     draft: NewQuestionDraft,
+    liveQuiz: Boolean,
     negativeMarkingMode: String,
     isSaving: Boolean,
+    errorMessage: String?,
     onUpdate: ((NewQuestionDraft) -> NewQuestionDraft) -> Unit,
     onDismiss: () -> Unit,
     onSave: () -> Unit
@@ -768,7 +864,7 @@ private fun NewQuestionSheet(
                     Text("New Question", fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = TextPrimary)
                     Text("Add it to your bank and this quiz", color = TextSecondary, fontSize = 13.sp)
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(onClick = onDismiss, enabled = !isSaving) {
                     Icon(Icons.Default.Close, contentDescription = "Close")
                 }
             }
@@ -792,22 +888,24 @@ private fun NewQuestionSheet(
                     onClick = { onUpdate { it.copy(type = QuestionType.MULTI_CHOICE) } }
                 )
             }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuestionTypeOption(
-                    label = "Free Text",
-                    subtitle = "Open written response",
-                    selected = draft.type == QuestionType.FREE_TEXT,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onUpdate { it.copy(type = QuestionType.FREE_TEXT) } }
-                )
-                QuestionTypeOption(
-                    label = "Fill in the Blanks",
-                    subtitle = "Auto-graded text",
-                    selected = draft.type == QuestionType.FILL_IN_BLANK,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onUpdate { it.copy(type = QuestionType.FILL_IN_BLANK) } }
-                )
+            if (!liveQuiz) {
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuestionTypeOption(
+                        label = "Free Text",
+                        subtitle = "Open written response",
+                        selected = draft.type == QuestionType.FREE_TEXT,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onUpdate { it.copy(type = QuestionType.FREE_TEXT) } }
+                    )
+                    QuestionTypeOption(
+                        label = "Fill in the Blanks",
+                        subtitle = "Auto-graded text",
+                        selected = draft.type == QuestionType.FILL_IN_BLANK,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onUpdate { it.copy(type = QuestionType.FILL_IN_BLANK) } }
+                    )
+                }
             }
 
             Spacer(Modifier.height(20.dp))
@@ -821,6 +919,14 @@ private fun NewQuestionSheet(
                 modifier = Modifier.fillMaxWidth().height(110.dp)
             )
             MathPreview(draft.text)
+            Spacer(Modifier.height(12.dp))
+            AssessmentImagePicker(label = "Question image", image = draft.imageUri, enabled = !isSaving) { uri ->
+                onUpdate { it.copy(imageUri = uri) }
+            }
+            if (errorMessage != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(errorMessage, color = ErrorRed, fontSize = 13.sp)
+            }
 
             if (draft.type == QuestionType.SINGLE_CHOICE || draft.type == QuestionType.MULTI_CHOICE) {
                 Spacer(Modifier.height(20.dp))
@@ -898,61 +1004,63 @@ private fun NewQuestionSheet(
                 value = draft.points,
                 onValueChange = { onUpdate { d -> d.copy(points = it) } }
             )
-            Spacer(Modifier.height(10.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable { onUpdate { d -> d.copy(isUngraded = !d.isUngraded) } }
-            ) {
-                Checkbox(
-                    checked = draft.isUngraded,
-                    onCheckedChange = { checked -> onUpdate { d -> d.copy(isUngraded = checked) } }
-                )
-                Spacer(Modifier.width(4.dp))
-                Column {
-                    Text("Ungraded", color = TextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                    if (draft.type == QuestionType.FREE_TEXT) {
-                        Text(
-                            "Unchecked = you'll manually award points after each submission",
-                            color = TextSecondary,
-                            fontSize = 11.sp
-                        )
+            if (!liveQuiz) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable { onUpdate { d -> d.copy(isUngraded = !d.isUngraded) } }
+                ) {
+                    Checkbox(
+                        checked = draft.isUngraded,
+                        onCheckedChange = { checked -> onUpdate { d -> d.copy(isUngraded = checked) } }
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Column {
+                        Text("Ungraded", color = TextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                        if (draft.type == QuestionType.FREE_TEXT) {
+                            Text(
+                                "Unchecked = you'll manually award points after each submission",
+                                color = TextSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
                     }
                 }
-            }
 
-            Spacer(Modifier.height(20.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Enable Negative Marking",
-                    color = TextPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    modifier = Modifier.weight(1f)
-                )
-                Switch(
-                    checked = draft.negativePoints > 0,
-                    onCheckedChange = { enabled ->
-                        onUpdate { d -> d.copy(negativePoints = if (enabled) d.points else 0.0) }
-                    },
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = BrandIndigo)
-                )
-            }
-            // The quiz is set to "Set per question" — nudge that this specific question still
-            // needs its own value, since there's no quiz-wide default to fall back on here.
-            if (negativeMarkingMode == "per_question" && draft.negativePoints <= 0) {
-                Spacer(Modifier.height(10.dp))
-                InfoAlert("This quiz uses per-question negative marking — set how many points to deduct for this question.")
-            }
-            if (draft.negativePoints > 0) {
-                Spacer(Modifier.height(8.dp))
-                Text("Deduct on wrong answer", color = TextSecondary, fontSize = 12.sp)
-                Spacer(Modifier.height(6.dp))
-                PointsStepper(
-                    label = "Negative points",
-                    value = draft.negativePoints,
-                    onValueChange = { onUpdate { d -> d.copy(negativePoints = it) } },
-                    minValue = 0.25
-                )
+                Spacer(Modifier.height(20.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Enable Negative Marking",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = draft.negativePoints > 0,
+                        onCheckedChange = { enabled ->
+                            onUpdate { d -> d.copy(negativePoints = if (enabled) d.points else 0.0) }
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = BrandIndigo)
+                    )
+                }
+                // The quiz is set to "Set per question" — nudge that this specific question still
+                // needs its own value, since there's no quiz-wide default to fall back on here.
+                if (negativeMarkingMode == "per_question" && draft.negativePoints <= 0) {
+                    Spacer(Modifier.height(10.dp))
+                    InfoAlert("This quiz uses per-question negative marking — set how many points to deduct for this question.")
+                }
+                if (draft.negativePoints > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Deduct on wrong answer", color = TextSecondary, fontSize = 12.sp)
+                    Spacer(Modifier.height(6.dp))
+                    PointsStepper(
+                        label = "Negative points",
+                        value = draft.negativePoints,
+                        onValueChange = { onUpdate { d -> d.copy(negativePoints = it) } },
+                        minValue = 0.25
+                    )
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -1002,6 +1110,31 @@ private fun NewQuestionSheet(
     }
 }
 
+@Composable
+private fun AssessmentImagePicker(label: String, image: Any?, enabled: Boolean, onChange: (Uri?) -> Unit) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) onChange(uri)
+    }
+    Text(label, color = TextSecondary, fontSize = 13.sp)
+    if (image != null) {
+        AsyncImage(
+            model = image,
+            contentDescription = label,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().height(144.dp).clip(RoundedCornerShape(12.dp))
+        )
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            enabled = enabled
+        ) { Text(if (image == null) "Add image" else "Replace image") }
+        if (image != null) {
+            OutlinedButton(enabled = enabled, onClick = { onChange(null) }) { Text("Remove") }
+        }
+    }
+}
+
 /** +/- always moves by exactly 1 regardless of the current decimal value; the field in the middle
  *  can also be typed into directly, including decimals like "1.2". Mirrors QuestionEditSheet.kt's
  *  own copy — this screen already keeps its own duplicate NewQuestionDraft/sheet, so matching that
@@ -1043,8 +1176,69 @@ private fun PointsStepper(
     }
 }
 
-/** Same +/- + type-directly shape as [PointsStepper], for whole-number values (quiz timing) rather
- *  than decimals — kept separate since the two need different keyboard types/parsing. */
+@Composable
+private fun QuestionDurationSlider(value: Int, onValueChange: (Int) -> Unit) {
+    QuizDurationSlider(
+        label = "Time per question",
+        value = value,
+        onValueChange = onValueChange,
+        range = 5..120,
+        unit = "sec",
+        presets = listOf(15, 30, 45, 60)
+    )
+}
+
+@Composable
+private fun QuizDurationSlider(
+    label: String,
+    value: Int,
+    onValueChange: (Int) -> Unit,
+    range: IntRange,
+    unit: String,
+    presets: List<Int>
+) {
+    val colors = MaterialTheme.colorScheme
+    val duration = "$value $unit"
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        IconButton(onClick = { onValueChange(value - 1) }, enabled = value > range.first) {
+            Icon(Icons.Default.Remove, "Decrease time")
+        }
+        TextButton(onClick = { expanded = !expanded }) {
+            Text(duration, fontWeight = FontWeight.SemiBold)
+            Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, "Time presets")
+        }
+        IconButton(onClick = { onValueChange(value + 1) }, enabled = value < range.last) {
+            Icon(Icons.Default.Add, "Increase time")
+        }
+    }
+    if (expanded) Column {
+        Slider(
+            value = value.coerceIn(range).toFloat(),
+            onValueChange = { onValueChange(it.roundToInt()) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            modifier = Modifier.fillMaxWidth().semantics {
+                contentDescription = label
+                stateDescription = duration
+            }
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("${range.first} $unit", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            Text("${range.last} $unit", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+            presets.forEach { preset ->
+                DurationChip(
+                    selected = preset == value,
+                    onClick = { onValueChange(preset) },
+                    label = { Text("$preset $unit") }
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun IntStepper(
     value: Int,
@@ -1122,64 +1316,91 @@ private fun typeLabel(type: QuestionType) = when (type) {
 }
 
 @Composable
-private fun SettingsStep(uiState: CreateQuizUiState, viewModel: CreateQuizViewModel) {
-    var showColorPicker by remember { mutableStateOf(false) }
+private fun LiveCreationActions(state: CreateQuizUiState, viewModel: CreateQuizViewModel) {
+    val settings = state.step == CreateQuizStep.SETTINGS || state.step == CreateQuizStep.REVIEW
+    val ready = !state.isSubmitting && state.resultQuizId == null && state.canGoNextFromDetails &&
+        (state.step == CreateQuizStep.DETAILS || state.canGoNextFromQuestions)
+    Column(Modifier.fillMaxWidth().background(SurfaceWhite).navigationBarsPadding().padding(16.dp)) {
+        val label = when {
+            state.isSubmitting -> "Creating live quiz…"
+            settings -> "Create & open lobby"
+            state.step == CreateQuizStep.QUESTIONS -> "Settings · ${state.selectedQuestionIds.size} selected"
+            else -> "Select questions"
+        }
+        LivePrimary(label, ready) { if (settings) viewModel.submit() else viewModel.goNext() }
+        if (settings) {
+            TextButton(onClick = { viewModel.submit(saveLiveDraft = true) }, enabled = ready,
+                modifier = Modifier.fillMaxWidth()) { Text("Save as draft") }
+        }
+    }
+}
 
-    SectionCard(title = "Results") {
-        SwitchSettingsRow("Show results after submission", uiState.showResults, viewModel::onShowResultsChange)
-        SwitchSettingsRow("Email results to participant", uiState.sendResultEmail, viewModel::onSendResultEmailChange)
-        SwitchSettingsRow("Allow downloading result as PDF", uiState.allowResultPdf, viewModel::onAllowResultPdfChange)
-        SwitchSettingsRow("Show leaderboard", uiState.showLeaderboard, viewModel::onShowLeaderboardChange)
-        SwitchSettingsRow("Issue certificate on completion", uiState.issueCertificate, viewModel::onIssueCertificateChange, isLast = uiState.issueCertificate == false)
-        if (uiState.issueCertificate) {
-            SettingsRow(label = "Minimum score to issue (%)") {
-                IntStepper(
-                    value = uiState.certificatePassScore,
-                    onValueChange = viewModel::onCertificatePassScoreChange,
-                    minValue = 0,
-                    maxValue = 100
-                )
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun LiveQuizSettings(uiState: CreateQuizUiState, viewModel: CreateQuizViewModel) {
+    var review by rememberSaveable { mutableStateOf(false) }
+    if (review) {
+        ModalBottomSheet(onDismissRequest = { review = false }, containerColor = SurfaceWhite,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                ReviewStep(uiState) { step ->
+                    review = false
+                    viewModel.goToStep(step)
+                }
+                LivePrimary("Done", true) { review = false }
             }
         }
     }
-
-    SectionCard(title = "Schedule") {
-        Text(
-            "Leave either date blank for no restriction.",
-            color = TextSecondary,
-            fontSize = 12.sp
-        )
-        Spacer(Modifier.height(12.dp))
-        DateTimePickerField(label = "Opens at", value = uiState.startsAt, onChange = viewModel::onStartsAtChange)
-        Spacer(Modifier.height(16.dp))
-        DateTimePickerField(label = "Closes at", value = uiState.endsAt, onChange = viewModel::onEndsAtChange)
-        uiState.scheduleError?.let { error ->
-            Spacer(Modifier.height(10.dp))
-            Text(error, color = ErrorRed, fontSize = 12.sp)
+    Text("Live settings", fontFamily = PoppinsFamily, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+    Text("Choose what players see during the quiz.", color = TextSecondary, fontSize = 13.sp)
+    Spacer(Modifier.height(16.dp))
+    SectionCard(title = "") {
+        SwitchSettingsRow("Answer timer", uiState.liveAnswerTimer, viewModel::onLiveAnswerTimerChange)
+        if (uiState.liveAnswerTimer) {
+            QuestionDurationSlider(uiState.timePerQuestionSeconds, viewModel::onTimePerQuestionChange)
+        }
+        SwitchSettingsRow("Show leaderboard", uiState.showLeaderboard, viewModel::onShowLeaderboardChange)
+        SwitchSettingsRow("Show correct answers", uiState.liveShowCorrectAnswer, viewModel::onLiveShowCorrectAnswerChange, isLast = true)
+    }
+    Spacer(Modifier.height(16.dp))
+    SectionCard(title = "") {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(uiState.title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            TextButton(enabled = !uiState.isSubmitting, onClick = { viewModel.goToStep(CreateQuizStep.DETAILS) }) { Text("Edit") }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val timing = if (uiState.liveAnswerTimer) "${uiState.timePerQuestionSeconds} sec each" else "No timer"
+            Text("${uiState.selectedQuestionIds.size} selected · $timing", Modifier.weight(1f), color = TextSecondary, fontSize = 13.sp)
+            TextButton(enabled = !uiState.isSubmitting, onClick = { review = true }) { Text("Review") }
         }
     }
+    Spacer(Modifier.height(14.dp))
+    Text("Opening the lobby lets players join. You decide when to start.", color = TextSecondary, fontSize = 13.sp)
 
-    SectionCard(title = "Who Can Take This Quiz") {
-        AudienceOptionRow(
-            title = "Anyone with the link",
-            subtitle = "The default — no sign-in or roster check.",
-            selected = uiState.visibilityType == "public",
-            onClick = { viewModel.onVisibilityTypeChange("public") }
-        )
-        Spacer(Modifier.height(10.dp))
-        AudienceOptionRow(
-            title = "All my learners",
-            subtitle = "Only people on your Learners roster.",
-            selected = uiState.visibilityType == "all_learners",
-            onClick = { viewModel.onVisibilityTypeChange("all_learners") }
-        )
-        Spacer(Modifier.height(10.dp))
-        AudienceOptionRow(
-            title = "Specific group",
-            subtitle = "Restrict to one group from your Learners section.",
-            selected = uiState.visibilityType == "group",
-            onClick = { viewModel.onVisibilityTypeChange("group") }
-        )
+}
+
+@Composable
+private fun SettingsStep(uiState: CreateQuizUiState, viewModel: CreateQuizViewModel) {
+    var showColorPicker by remember { mutableStateOf(false) }
+
+    SectionCard("Who can take this quiz?", Icons.Default.Person) {
+        var expanded by remember { mutableStateOf(false) }
+        Box {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .border(1.dp, BorderGray, RoundedCornerShape(12.dp))
+                .clickable { expanded = true }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(audienceLabel(uiState.visibilityType), Modifier.weight(1f), color = TextPrimary, fontSize = 14.sp)
+                Icon(Icons.Default.KeyboardArrowDown, "Change audience", tint = TextSecondary)
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                listOf("public", "all_learners", "group").forEach { type ->
+                    DropdownMenuItem(text = { Text(audienceLabel(type)) }, onClick = {
+                        expanded = false
+                        viewModel.onVisibilityTypeChange(type)
+                    })
+                }
+            }
+        }
         if (uiState.visibilityType == "group") {
             Spacer(Modifier.height(10.dp))
             if (uiState.groups.isEmpty() && !uiState.isLoadingGroups) {
@@ -1198,7 +1419,30 @@ private fun SettingsStep(uiState: CreateQuizUiState, viewModel: CreateQuizViewMo
         }
     }
 
-    SectionCard(title = "Participant Details") {
+    SectionCard("Results", Icons.Default.Assessment) {
+        SwitchSettingsRow("Show results after submission", uiState.showResults, viewModel::onShowResultsChange)
+        SwitchSettingsRow("Email results to participant", uiState.sendResultEmail, viewModel::onSendResultEmailChange)
+        SwitchSettingsRow("Allow downloading result as PDF", uiState.allowResultPdf, viewModel::onAllowResultPdfChange)
+        SwitchSettingsRow("Show leaderboard", uiState.showLeaderboard, viewModel::onShowLeaderboardChange, isLast = true)
+    }
+
+    SectionCard("Schedule", Icons.Default.CalendarToday, collapsible = uiState.scheduleError == null) {
+        Text(
+            "Leave either date blank for no restriction.",
+            color = TextSecondary,
+            fontSize = 12.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        DateTimePickerField(label = "Opens at", value = uiState.startsAt, onChange = viewModel::onStartsAtChange)
+        Spacer(Modifier.height(16.dp))
+        DateTimePickerField(label = "Closes at", value = uiState.endsAt, onChange = viewModel::onEndsAtChange)
+        uiState.scheduleError?.let { error ->
+            Spacer(Modifier.height(10.dp))
+            Text(error, color = ErrorRed, fontSize = 12.sp)
+        }
+    }
+
+    SectionCard("Participant Details", Icons.Default.Person, collapsible = true) {
         SwitchSettingsRow("Collect email", uiState.collectEmail, viewModel::onCollectEmailChange)
         SwitchSettingsRow("Collect phone number", uiState.collectPhone, viewModel::onCollectPhoneChange)
         SwitchSettingsRow("Collect address", uiState.collectAddress, viewModel::onCollectAddressChange)
@@ -1207,7 +1451,7 @@ private fun SettingsStep(uiState: CreateQuizUiState, viewModel: CreateQuizViewMo
         SwitchSettingsRow("Allow multiple attempts", uiState.allowMultipleAttempts, viewModel::onAllowMultipleAttemptsChange, isLast = true)
     }
 
-    SectionCard(title = "Instructions") {
+    SectionCard("Instructions", Icons.AutoMirrored.Filled.MenuBook, collapsible = true) {
         OutlinedTextField(
             value = uiState.instructions,
             onValueChange = viewModel::onInstructionsChange,
@@ -1217,7 +1461,7 @@ private fun SettingsStep(uiState: CreateQuizUiState, viewModel: CreateQuizViewMo
         )
     }
 
-    SectionCard(title = "Accent Color") {
+    SectionCard("Accent Color", Icons.Default.Tune, collapsible = true) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             QUIZ_COLOR_SWATCHES.forEach { hex ->
                 val color = Color(android.graphics.Color.parseColor(hex))
@@ -1325,7 +1569,7 @@ private fun ColorPickerDialog(initialHex: String, onConfirm: (String) -> Unit, o
     var hexInput by remember { mutableStateOf(selectedHex) }
     LaunchedEffect(selectedHex) { hexInput = selectedHex }
 
-    AlertDialog(
+    YunoAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SurfaceWhite,
         title = {
@@ -1485,28 +1729,10 @@ private fun SwitchSettingsRow(label: String, checked: Boolean, onCheckedChange: 
 /** A card-style radio row — mirrors the web app's CreateQuiz.tsx visibility picker (same three
  *  options/copy), used instead of SegmentedToggle since these labels are too long for a 3-way
  *  segmented control to read well. */
-@Composable
-private fun AudienceOptionRow(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) BrandIndigoLight else Color.Transparent)
-            .border(1.dp, if (selected) BrandIndigo else BorderGray, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RadioButton(
-            selected = selected,
-            onClick = onClick,
-            colors = RadioButtonDefaults.colors(selectedColor = BrandIndigo)
-        )
-        Column(modifier = Modifier.padding(vertical = 8.dp)) {
-            Text(title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            Text(subtitle, color = TextSecondary, fontSize = 12.sp)
-        }
-    }
+private fun audienceLabel(type: String) = when (type) {
+    "group" -> "Specific group"
+    "all_learners" -> "All my learners"
+    else -> "Anyone with the link"
 }
 
 /** Plain Box + DropdownMenu (not ExposedDropdownMenuBox) — same pattern as LearnerFormDialog's own
@@ -1540,9 +1766,14 @@ private fun GroupDropdown(groups: List<Group>, selectedGroupId: String?, onSelec
 }
 
 @Composable
-private fun ReviewStep(uiState: CreateQuizUiState, isEditMode: Boolean) {
-    SectionCard(title = if (isEditMode) "Ready to Save" else "Ready to Create") {
-        Text(uiState.title, fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextPrimary)
+private fun ReviewStep(uiState: CreateQuizUiState, onEdit: (CreateQuizStep) -> Unit) {
+    val questions = remember(uiState.questionBank, uiState.selectedQuestionIds) {
+        val byId = uiState.questionBank.associateBy { it.id }
+        uiState.selectedQuestionIds.mapNotNull { byId[it] }
+    }
+    SectionCard("") {
+        if (!uiState.isLiveQuiz) QuizCover(uiState.coverImageUri ?: uiState.coverImageUrl)
+        ReviewHeading(uiState.title, uiState.isSubmitting) { onEdit(CreateQuizStep.DETAILS) }
         if (uiState.description.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
             Text(uiState.description, color = TextSecondary, fontSize = 13.sp)
@@ -1550,13 +1781,52 @@ private fun ReviewStep(uiState: CreateQuizUiState, isEditMode: Boolean) {
         Spacer(Modifier.height(16.dp))
 
         ReviewRow("Questions", "${uiState.selectedQuestionIds.size} selected")
-        ReviewRow(
-            "Timing",
-            if (uiState.timeLimitType == "overall") "${uiState.timeLimitMinutes} min overall" else "${uiState.timePerQuestionSeconds}s per question"
-        )
+        if (questions.size == uiState.selectedQuestionIds.size) {
+            ReviewRow("Total points", questions.filterNot { it.isUngraded }.sumOf { it.points }.formatPoints())
+        }
+        if (uiState.isLiveQuiz) {
+            ReviewRow("Answer timer", if (uiState.liveAnswerTimer) "${uiState.timePerQuestionSeconds}s per question" else "Off")
+            ReviewRow("Correct answers", if (uiState.liveShowCorrectAnswer) "Shown" else "Hidden")
+        } else {
+            ReviewRow(
+                "Timing",
+                if (uiState.timeLimitType == "overall") "${uiState.timeLimitMinutes} min overall" else "${uiState.timePerQuestionSeconds}s per question"
+            )
+        }
+    }
+    SectionCard("") {
+        ReviewHeading(if (uiState.isLiveQuiz) "Live settings" else "Access & results", uiState.isSubmitting) {
+            onEdit(CreateQuizStep.SETTINGS)
+        }
         ReviewRow("Leaderboard", if (uiState.showLeaderboard) "Enabled" else "Disabled")
-        ReviewRow("OTP verification", if (uiState.requireOtpVerification) "Required" else "Not required")
-        ReviewRow("Attempts", if (uiState.allowMultipleAttempts) "Multiple allowed" else "Single attempt only")
+        if (!uiState.isLiveQuiz) {
+            ReviewRow("Audience", audienceLabel(uiState.visibilityType))
+            ReviewRow("Results", if (uiState.showResults) "After submission" else "Hidden")
+            ReviewRow("OTP verification", if (uiState.requireOtpVerification) "Required" else "Not required")
+            ReviewRow("Attempts", if (uiState.allowMultipleAttempts) "Multiple allowed" else "Single attempt only")
+        }
+    }
+    SectionCard("") {
+        ReviewHeading("Questions", uiState.isSubmitting) { onEdit(CreateQuizStep.QUESTIONS) }
+        var showAll by rememberSaveable { mutableStateOf(false) }
+        questions.take(if (showAll) questions.size else 5).forEachIndexed { index, question ->
+            Row(Modifier.padding(vertical = 8.dp)) {
+                Text("${index + 1}. ", color = TextSecondary, fontSize = 14.sp)
+                MathText(text = question.text, color = TextPrimary, fontSize = 14.sp, maxLines = 3)
+            }
+        }
+        if (questions.size > 5) TextButton(onClick = { showAll = !showAll }) {
+            Text(if (showAll) "Show fewer" else "Show all ${questions.size} questions")
+        }
+    }
+}
+
+@Composable
+private fun ReviewHeading(title: String, busy: Boolean, onEdit: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), color = TextPrimary, fontFamily = PoppinsFamily,
+            fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        TextButton(onClick = onEdit, enabled = !busy) { Text("Edit") }
     }
 }
 

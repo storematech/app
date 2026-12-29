@@ -10,31 +10,26 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assignment
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.quizmaker.android.core.theme.AppBackground
 import com.quizmaker.android.core.theme.BorderGray
 import com.quizmaker.android.core.theme.BrandIndigo
 import com.quizmaker.android.core.theme.BrandIndigoLight
@@ -67,9 +61,8 @@ import com.quizmaker.android.core.theme.PoppinsFamily
 import com.quizmaker.android.core.theme.SuccessGreen
 import com.quizmaker.android.core.theme.TextPrimary
 import com.quizmaker.android.core.theme.TextSecondary
-import com.quizmaker.android.ui.common.GradientButton
-import com.quizmaker.android.ui.common.OnboardingStepIndicator
-import com.quizmaker.android.ui.common.elevatedSurface
+import com.quizmaker.android.ui.auth.AuthButton
+import com.quizmaker.android.ui.auth.AuthLayout
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -106,61 +99,18 @@ fun NotificationPermissionScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AppBackground)
-            .windowInsetsPadding(WindowInsets.systemBars)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(Modifier.height(28.dp))
-        // Final step of the new-account sequence (Create Account -> Phone -> Notifications) —
-        // this screen is also reached by a returning sign-in on a new device/first API-33+
-        // launch, where the "step 3 of 3" framing is a harmless approximation rather than a
-        // literal claim, since it's a one-shot screen either way.
-        OnboardingStepIndicator(currentStep = 3, totalSteps = 3)
+    AuthLayout("Quiz alerts", Icons.Default.Notifications, step = 3) {
+        SubmissionNotificationAnimation()
         Spacer(Modifier.height(20.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .elevatedSurface(shape = RoundedCornerShape(20.dp))
-                .padding(vertical = 16.dp)
-        ) {
-            SubmissionNotificationAnimation()
-        }
-        Spacer(Modifier.height(28.dp))
-        Text(
-            "Stay in the loop",
-            textAlign = TextAlign.Center,
-            fontFamily = PoppinsFamily,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 24.sp,
-            color = TextPrimary
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(
-            "The moment a learner submits your quiz, we send you an alert — turn on notifications so you never miss one.",
-            textAlign = TextAlign.Center,
-            color = TextSecondary,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
-        )
-        Spacer(Modifier.height(32.dp))
-        GradientButton(text = "Enable Notifications", onClick = ::requestPermission, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(18.dp))
-        Text(
-            "Maybe later",
-            color = TextSecondary,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
-            modifier = Modifier.clickable {
-                viewModel.markPromptShown(NotificationPermissionOutcome.SKIPPED)
-                onContinue()
-            }
-        )
-        Spacer(Modifier.height(24.dp))
+        Text("Stay in the loop", fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold,
+            fontSize = 21.sp, color = TextPrimary)
+        Text("Get a notification when a learner submits your quiz.",
+            Modifier.padding(top = 6.dp, bottom = 22.dp), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp)
+        AuthButton("Enable notifications", ::requestPermission, Modifier.fillMaxWidth())
+        TextButton(onClick = {
+            viewModel.markPromptShown(NotificationPermissionOutcome.SKIPPED)
+            onContinue()
+        }, modifier = Modifier.fillMaxWidth()) { Text("Maybe later") }
     }
 }
 

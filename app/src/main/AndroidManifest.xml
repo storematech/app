@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
@@ -27,26 +28,30 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Shareable quiz link: https://app.yunolms.com/take-quiz/{shareId} (current) or
-                 https://yunolms.com/take-quiz/{shareId} / https://quiz-maker.online/take-quiz/{shareId}
-                 (older links/QR codes already shared before the domain switches — kept working,
-                 not just the new one). -->
+            <!-- New quiz links use yunolms.com. Accept older links from both legacy domains. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
-                    android:host="app.yunolms.com"
+                    android:host="yunolms.com"
                     android:pathPrefix="/take-quiz" />
                 <data
                     android:scheme="https"
-                    android:host="yunolms.com"
+                    android:host="app.yunolms.com"
                     android:pathPrefix="/take-quiz" />
                 <data
                     android:scheme="https"
                     android:host="quiz-maker.online"
                     android:pathPrefix="/take-quiz" />
+            </intent-filter>
+
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="yunolms.com" android:pathPrefix="/take-flashcards/" />
             </intent-filter>
 
             <!-- Fallback custom-scheme deep link, works without domain verification -->

@@ -1,5 +1,7 @@
 package com.quizmaker.android.ui.tools.feedback
 
+import com.quizmaker.android.ui.common.YunoAlertButton
+import com.quizmaker.android.ui.common.YunoAlertDialog
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -43,7 +45,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -210,12 +211,13 @@ fun FeedbackFormListScreen(
     }
 
     formPendingDelete?.let { form ->
-        AlertDialog(
+        YunoAlertDialog(
+            warning = true,
             onDismissRequest = { formPendingDelete = null },
             title = { BlurBehindDialog(); Text("Delete \"${form.title}\"?") },
             text = { Text("This permanently deletes the form and all of its submissions.") },
             confirmButton = {
-                TextButton(onClick = {
+                YunoAlertButton(onClick = {
                     viewModel.deleteForm(form.id)
                     formPendingDelete = null
                 }) { Text("Delete") }

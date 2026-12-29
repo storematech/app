@@ -1,5 +1,7 @@
 package com.quizmaker.android.ui.offlineexam
 
+import com.quizmaker.android.ui.common.YunoAlertButton
+import com.quizmaker.android.ui.common.YunoAlertDialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -30,7 +32,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -161,15 +162,16 @@ fun OfflineExamListScreen(
     }
 
     quizPendingDelete?.let { quiz ->
-        AlertDialog(
+        YunoAlertDialog(
+            warning = true,
             onDismissRequest = { quizPendingDelete = null },
             title = { BlurBehindDialog(); Text("Delete \"${quiz.title}\"?") },
             text = { Text("This permanently deletes this offline exam and its saved questions link — the questions themselves stay in your question bank.") },
             confirmButton = {
-                TextButton(onClick = {
+                YunoAlertButton(onClick = {
                     viewModel.deleteExam(quiz.id)
                     quizPendingDelete = null
-                }) { Text("Delete", color = ErrorRed) }
+                }) { Text("Delete") }
             },
             dismissButton = {
                 TextButton(onClick = { quizPendingDelete = null }) { Text("Cancel") }

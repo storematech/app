@@ -1,91 +1,37 @@
 package com.quizmaker.android.ui.learners
 
+import com.quizmaker.android.ui.common.YunoAlertButton
+import com.quizmaker.android.ui.common.YunoAlertDialog
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.GroupAdd
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.quizmaker.android.core.theme.AppBackground
-import com.quizmaker.android.core.theme.BrandIndigo
-import com.quizmaker.android.core.theme.BorderGray
-import com.quizmaker.android.core.theme.ErrorRed
-import com.quizmaker.android.core.theme.PoppinsFamily
-import com.quizmaker.android.core.theme.TextPrimary
-import com.quizmaker.android.core.theme.TextSecondary
+import com.quizmaker.android.core.theme.*
 import com.quizmaker.android.data.model.Learner
-import com.quizmaker.android.ui.common.BlurBehindDialog
-import com.quizmaker.android.ui.common.EmptyState
-import com.quizmaker.android.ui.common.ErrorBanner
-import com.quizmaker.android.ui.common.GradientButton
-import com.quizmaker.android.ui.common.ListScreenSkeleton
-import com.quizmaker.android.ui.common.LoadingCrossfade
-import com.quizmaker.android.ui.common.OutlinedPill
-import com.quizmaker.android.ui.common.elevatedSurface
+import com.quizmaker.android.ui.common.*
 import com.quizmaker.android.util.GenericCsvExporter
 import com.quizmaker.android.util.GenericTablePdfExporter
 import com.quizmaker.android.util.formatShortDate
 import kotlin.time.Instant
 import kotlinx.coroutines.launch
-import android.content.Intent
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,6 +39,8 @@ fun LearnersScreen(
     onNavigateBack: () -> Unit,
     viewModel: LearnersViewModel = hiltViewModel()
 ) {
+    val centerLink: com.quizmaker.android.ui.learners.CenterLinkModel = hiltViewModel()
+    LaunchedEffect(centerLink) { centerLink.update() }
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -101,178 +49,158 @@ fun LearnersScreen(
         containerColor = AppBackground,
         contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Top),
         topBar = {
-            TopAppBar(
-                title = { Text("Learners", fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
+            FeatureBar("Learners", onNavigateBack)
         }
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedPillButton(
-                        text = "Create Group",
-                        icon = Icons.Default.GroupAdd,
-                        onClick = viewModel::openCreateGroupDialog,
-                        modifier = Modifier.weight(1f)
-                    )
-                    GradientButton(
-                        text = "Add Learner",
-                        onClick = viewModel::openCreateLearnerDialog,
-                        leadingIcon = Icons.Default.PersonAdd,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
-
-                var showAutoCreateInfo by remember { mutableStateOf(false) }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .elevatedSurface(shape = RoundedCornerShape(14.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Auto Create Learners", color = TextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                    IconButton(onClick = { showAutoCreateInfo = true }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Info, contentDescription = "What is Auto Create?", tint = TextSecondary, modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Switch(
-                        checked = uiState.autoCreateEnabled,
-                        onCheckedChange = viewModel::onAutoCreateToggle,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = BrandIndigo)
-                    )
-                }
-                if (showAutoCreateInfo) {
-                    AlertDialog(
-                        onDismissRequest = { showAutoCreateInfo = false },
-                        title = { BlurBehindDialog(); Text("Auto Create Learners") },
-                        text = { Text("When learners submit a quiz, we'll automatically create a learner profile for them using their name and email.") },
-                        confirmButton = {
-                            TextButton(onClick = { showAutoCreateInfo = false }) { Text("Got it") }
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        LoadingCrossfade(isLoading = uiState.isLoading, modifier = Modifier.padding(padding),
+            loadingContent = { ListScreenSkeleton(rowCount = 6, rowLineWidths = listOf(160.dp, 110.dp)) }) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item { CenterJoinCard(centerLink) }
+                item {
+                    FeatureBackdrop {
+                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                            Text("${uiState.learners.size} learners", color = Color.White, fontFamily = PoppinsFamily,
+                                fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text("${uiState.groups.size} groups", color = Color.White, fontSize = 14.sp)
+                            Spacer(Modifier.height(10.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = viewModel::openCreateLearnerDialog, shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = BrandIndigoDark),
+                                    contentPadding = PaddingValues(12.dp)) {
+                                    Icon(Icons.Default.PersonAdd, null, Modifier.size(18.dp))
+                                    Text(" Add learner")
+                                }
+                                OutlinedButton(onClick = viewModel::openCreateGroupDialog, shape = RoundedCornerShape(14.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .65f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                    contentPadding = PaddingValues(12.dp)) {
+                                    Icon(Icons.Default.GroupAdd, null, Modifier.size(18.dp))
+                                    Text(" Create group")
+                                }
+                            }
                         }
-                    )
+                    }
                 }
-                Spacer(Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "${uiState.filteredLearners.size} of ${uiState.learners.size} learners",
-                        color = TextSecondary,
-                        fontSize = 13.sp
-                    )
-                    if (uiState.searchQuery.isNotBlank() || uiState.groupFilter != "all") {
-                        Text(
-                            "Clear filters",
-                            color = BrandIndigo,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            modifier = Modifier.clickable(onClick = viewModel::clearFilters)
+                item {
+                    var showAutoCreateInfo by remember { mutableStateOf(false) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .elevatedSurface(shape = RoundedCornerShape(14.dp), elevation = 2.dp)
+                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Auto-create learners", Modifier.weight(1f), color = TextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                        IconButton(onClick = { showAutoCreateInfo = true }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.Info, contentDescription = "What is Auto Create?", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                        }
+                        Switch(
+                            checked = uiState.autoCreateEnabled,
+                            onCheckedChange = viewModel::onAutoCreateToggle,
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = BrandIndigo)
                         )
                     }
-                }
-                Spacer(Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = uiState.searchQuery,
-                    onValueChange = viewModel::onSearchQueryChange,
-                    placeholder = { Text("Search by name, ID, or email...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(12.dp))
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        GroupFilterChip(label = "All Groups", selected = uiState.groupFilter == "all") {
-                            viewModel.onGroupFilterChange("all")
-                        }
-                    }
-                    item {
-                        GroupFilterChip(label = "No Group", selected = uiState.groupFilter == "no-group") {
-                            viewModel.onGroupFilterChange("no-group")
-                        }
-                    }
-                    items(uiState.groups, key = { it.id }) { group ->
-                        GroupFilterChip(label = group.name, selected = uiState.groupFilter == group.id) {
-                            viewModel.onGroupFilterChange(group.id)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-
-                uiState.errorMessage?.let {
-                    ErrorBanner(message = it, onRetry = viewModel::refresh)
-                    Spacer(Modifier.height(12.dp))
-                }
-            }
-
-            LoadingCrossfade(
-                isLoading = uiState.isLoading,
-                loadingContent = { ListScreenSkeleton(rowCount = 6, rowLineWidths = listOf(160.dp, 110.dp)) }
-            ) {
-                if (uiState.filteredLearners.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        EmptyState(
-                            icon = Icons.Default.Group,
-                            title = if (uiState.learners.isEmpty()) "No learners yet" else "No matches",
-                            subtitle = if (uiState.learners.isEmpty()) {
-                                "Add your first learner to start tracking their progress."
-                            } else {
-                                "Try a different search or filter."
+                    if (showAutoCreateInfo) {
+                        YunoAlertDialog(
+                            onDismissRequest = { showAutoCreateInfo = false },
+                            title = { BlurBehindDialog(); Text("Auto Create Learners") },
+                            text = { Text("When learners submit a quiz, we'll automatically create a learner profile for them using their name and email.") },
+                            confirmButton = {
+                                YunoAlertButton(onClick = { showAutoCreateInfo = false }) { Text("Got it") }
                             }
                         )
                     }
-                } else {
-                    LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    Spacer(Modifier.height(16.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(uiState.paginatedLearners, key = { it.id }) { learner ->
-                            LearnerCard(
-                                learner = learner,
-                                onView = { viewModel.openStudentProfile(learner) },
-                                onEdit = { viewModel.openEditLearnerDialog(learner) },
-                                onDeleteRequest = { viewModel.requestDeleteLearner(learner) }
+                        Text(
+                            "${uiState.filteredLearners.size} of ${uiState.learners.size} learners",
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
+                        if (uiState.searchQuery.isNotBlank() || uiState.groupFilter != "all") {
+                            Text(
+                                "Clear filters",
+                                color = BrandIndigo,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                modifier = Modifier.clickable(onClick = viewModel::clearFilters)
                             )
                         }
-                        if (uiState.totalPages > 1) {
-                            item {
-                                Spacer(Modifier.height(4.dp))
-                                PaginationControls(
-                                    currentPage = uiState.currentPage,
-                                    totalPages = uiState.totalPages,
-                                    onPageChange = viewModel::setPage
-                                )
+                    }
+                    Spacer(Modifier.height(10.dp))
+
+                    DirectorySearch(uiState.searchQuery, "Search by name, ID or email", viewModel::onSearchQueryChange)
+                    Spacer(Modifier.height(12.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            GroupFilterChip(label = "All Groups", selected = uiState.groupFilter == "all") {
+                                viewModel.onGroupFilterChange("all")
                             }
                         }
-                        item { Spacer(Modifier.height(80.dp)) }
+                        item {
+                            GroupFilterChip(label = "No Group", selected = uiState.groupFilter == "no-group") {
+                                viewModel.onGroupFilterChange("no-group")
+                            }
+                        }
+                        items(uiState.groups, key = { it.id }) { group ->
+                            GroupFilterChip(label = group.name, selected = uiState.groupFilter == group.id) {
+                                viewModel.onGroupFilterChange(group.id)
+                            }
+                        }
                     }
                 }
+                uiState.errorMessage?.let { message ->
+                    item { ErrorBanner(message = message, onRetry = viewModel::refresh) }
+                }
+                if (uiState.filteredLearners.isEmpty() && uiState.errorMessage == null) {
+                    item {
+                        EmptyState(Icons.Default.Group,
+                            if (uiState.learners.isEmpty()) "No learners yet" else "No matches",
+                            if (uiState.learners.isEmpty()) "Add a learner to start tracking progress." else "Try another search or group.")
+                    }
+                }
+                items(uiState.paginatedLearners, key = { it.id }) { learner ->
+                    LearnerCard(
+                        learner = learner,
+                        onView = { viewModel.openStudentProfile(learner) },
+                        onEdit = { viewModel.openEditLearnerDialog(learner) },
+                        onDeleteRequest = { viewModel.requestDeleteLearner(learner) }
+                    )
+                }
+                if (uiState.totalPages > 1) {
+                    item {
+                        Spacer(Modifier.height(4.dp))
+                        PaginationControls(
+                            currentPage = uiState.currentPage,
+                            totalPages = uiState.totalPages,
+                            onPageChange = { page ->
+                                viewModel.setPage(page)
+                                scope.launch { listState.scrollToItem(0) }
+                            }
+                        )
+                    }
+                }
+                item { Spacer(Modifier.height(60.dp)) }
             }
         }
     }
 
     uiState.learnerToDelete?.let { learner ->
-        AlertDialog(
+        YunoAlertDialog(
+            warning = true,
             onDismissRequest = viewModel::cancelDeleteLearner,
             title = { BlurBehindDialog(); Text("Delete Learner") },
             text = { Text("Are you sure you want to delete ${learner.name}? This action cannot be undone.") },
             confirmButton = {
-                TextButton(onClick = viewModel::confirmDeleteLearner, enabled = !uiState.isDeletingLearner) {
-                    Text(if (uiState.isDeletingLearner) "Deleting…" else "Delete", color = ErrorRed, fontWeight = FontWeight.Bold)
+                YunoAlertButton(onClick = viewModel::confirmDeleteLearner, enabled = !uiState.isDeletingLearner) {
+                    Text(if (uiState.isDeletingLearner) "Deleting…" else "Delete", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -360,38 +288,32 @@ private fun LearnerCard(
     onEdit: () -> Unit,
     onDeleteRequest: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .elevatedSurface(shape = RoundedCornerShape(18.dp))
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    learner.name,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                learner.groupName?.let {
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedPill(text = it, borderColor = BrandIndigo, contentColor = BrandIndigo)
-                }
+    Column(Modifier.fillMaxWidth().elevatedSurface(elevation = 3.dp).padding(16.dp)) {
+        Row(Modifier.fillMaxWidth().clickable(onClickLabel = "View profile", onClick = onView),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(46.dp).background(BrandIndigoLight, RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center) {
+                Text(learner.name.trim().take(1).uppercase(), fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             }
-            Spacer(Modifier.height(4.dp))
-            Text("ID: ${learner.studentId}", color = TextSecondary, fontSize = 12.sp)
-            if (!learner.email.isNullOrBlank()) {
-                Text(learner.email, color = TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(learner.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextPrimary)
+                Text("ID: ${learner.studentId}", color = TextSecondary, fontSize = 13.sp)
+                if (!learner.email.isNullOrBlank()) Text(learner.email, color = TextSecondary, fontSize = 13.sp)
+                learner.groupName?.let { Text(it, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) }
             }
         }
-        IconButton(onClick = onView) { Icon(Icons.Default.Visibility, contentDescription = "View profile", tint = TextSecondary) }
-        IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = TextSecondary) }
-        IconButton(onClick = onDeleteRequest) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = ErrorRed) }
+        Spacer(Modifier.height(12.dp))
+        HorizontalDivider(color = BorderGray)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onView) {
+                Icon(Icons.Default.Visibility, null, Modifier.size(18.dp))
+                Text(" View profile")
+            }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Edit", tint = TextSecondary) }
+            IconButton(onClick = onDeleteRequest) { Icon(Icons.Default.Delete, "Delete", tint = ErrorRed) }
+        }
     }
 }
 
@@ -411,29 +333,6 @@ private fun GroupFilterChip(label: String, selected: Boolean, onClick: () -> Uni
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium
         )
-    }
-}
-
-@Composable
-private fun OutlinedPillButton(
-    text: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .height(52.dp)
-            .clip(RoundedCornerShape(50))
-            .border(1.dp, BorderGray, RoundedCornerShape(50))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(text, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        }
     }
 }
 

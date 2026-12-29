@@ -23,30 +23,9 @@ object AiAttachmentUtils {
     private const val IMAGE_MAX_DIMENSION = 1600
     private const val IMAGE_JPEG_QUALITY = 80
 
-    // OmrGradingEngine's working space is ~1653x2339px (A4 at its 200dpi WORKING_DPI constant) --
-    // IMAGE_MAX_DIMENSION above (1600) was tuned for keeping chat-attachment base64 payloads small,
-    // not for classical-CV bubble sampling accuracy, and would downsample a capture to just under
-    // that working resolution before the perspective warp even runs. Bubble-sheet photos get their
-    // own, higher cap instead of reusing that constant -- see [decodeCapturedPhotoForOmr].
-    private const val OMR_IMAGE_MAX_DIMENSION = 2400
-
     sealed class AttachmentResult {
         data class Success(val base64: String) : AttachmentResult()
         data class Error(val message: String) : AttachmentResult()
-    }
-
-    fun readPdfAsBase64(context: Context, uri: Uri): AttachmentResult {
-        return try {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: return AttachmentResult.Error("Couldn't read that file.")
-            if (bytes.isEmpty()) return AttachmentResult.Error("That PDF appears to be empty.")
-            if (bytes.size > MAX_PDF_BYTES) {
-                return AttachmentResult.Error("That PDF is too large (max 8MB). Try a smaller file.")
-            }
-            AttachmentResult.Success(Base64.encodeToString(bytes, Base64.NO_WRAP))
-        } catch (e: Exception) {
-            AttachmentResult.Error("Couldn't read that PDF.")
-        }
     }
 
     /** Downscales + rotates (per EXIF) + JPEG-compresses so photos stay small before base64/upload. */
@@ -69,7 +48,7 @@ object AiAttachmentUtils {
             val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
             if (nameIndex >= 0 && cursor.moveToFirst()) return cursor.getString(nameIndex)
         }
-        return "document.pdf"
+        return "Selected file"
     }
 
     /** Creates a fresh cache-dir file (via FileProvider) for the camera app to write a capture into. */
@@ -79,23 +58,13 @@ object AiAttachmentUtils {
         return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }
 
-    /** Decodes+EXIF-rotates a captured photo at [OMR_IMAGE_MAX_DIMENSION] rather than the smaller
-     *  chat-attachment [IMAGE_MAX_DIMENSION] cap -- see that constant's KDoc for why. Used by the
-     *  OMR answer-sheet scanning flow (OmrGradingEngine.scan) instead of [compressImageAsBase64]. */
-    fun decodeCapturedPhotoForOmr(context: Context, uri: Uri): Bitmap? {
-        val decoded = decodeSampledBitmap(context, uri, OMR_IMAGE_MAX_DIMENSION) ?: return null
-        return applyExifRotation(context, uri, decoded)
-    }
-
-    private fun decodeSampledBitmap(context: Context, uri: Uri, maxDimension: Int = IMAGE_MAX_DIMENSION): Bitmap? {
+    internal fun decodeSampledBitmap(context: Context, uri: Uri, maxDimension: Int = IMAGE_MAX_DIMENSION): Bitmap? {
         val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, boundsOptions) }
         if (boundsOptions.outWidth <= 0 || boundsOptions.outHeight <= 0) return null
 
         var sampleSize = 1
-        while (boundsOptions.outWidth / (sampleSize * 2) >= maxDimension &&
-            boundsOptions.outHeight / (sampleSize * 2) >= maxDimension
-        ) {
+        while (maxOf(boundsOptions.outWidth, boundsOptions.outHeight) / (sampleSize * 2) >= maxDimension) {
             sampleSize *= 2
         }
         val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
@@ -104,12 +73,17 @@ object AiAttachmentUtils {
 
         if (decoded.width <= maxDimension && decoded.height <= maxDimension) return decoded
         val scale = maxDimension.toFloat() / maxOf(decoded.width, decoded.height)
-        val scaled = Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt(), (decoded.height * scale).toInt(), true)
+        val scaled = Bitmap.createScaledBitmap(
+            decoded,
+            (decoded.width * scale).toInt().coerceAtLeast(1),
+            (decoded.height * scale).toInt().coerceAtLeast(1),
+            true
+        )
         if (scaled !== decoded) decoded.recycle()
         return scaled
     }
 
-    private fun applyExifRotation(context: Context, uri: Uri, bitmap: Bitmap): Bitmap {
+    internal fun applyExifRotation(context: Context, uri: Uri, bitmap: Bitmap): Bitmap {
         val orientation = context.contentResolver.openInputStream(uri)?.use { stream ->
             ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
         } ?: ExifInterface.ORIENTATION_NORMAL

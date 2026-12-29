@@ -1,5 +1,7 @@
 package com.quizmaker.android.data.model
 
+import java.util.Locale
+
 /** Which section of the exam browser a suggestion belongs to — see FULL_TEST_EXAM_SUGGESTIONS. */
 enum class ExamCategory { EXAM_PREP, JOB_PREP, SCHOOLS }
 
@@ -7,6 +9,23 @@ enum class ExamCategory { EXAM_PREP, JOB_PREP, SCHOOLS }
  *  field, mirroring how AiQuizScreen's own trending-template chips pre-fill its prompt field. */
 data class ExamSuggestion(val name: String, val category: ExamCategory)
 
+val NEPAL_EXAM_SUGGESTIONS = listOf(
+    ExamSuggestion("MECEE-BL (Medical Education Common Entrance Examination)", ExamCategory.EXAM_PREP),
+    ExamSuggestion("MECEE-PG (Medical Education Common Entrance Examination)", ExamCategory.EXAM_PREP),
+    ExamSuggestion("Lok Sewa Aayog Section Officer", ExamCategory.JOB_PREP),
+    ExamSuggestion("Lok Sewa Aayog Nayab Subba", ExamCategory.JOB_PREP),
+    ExamSuggestion("Lok Sewa Aayog Kharidar", ExamCategory.JOB_PREP),
+    ExamSuggestion("Grade 10 Secondary Education Examination (SEE)", ExamCategory.SCHOOLS),
+    ExamSuggestion("Grade 12 National Examinations Board (NEB)", ExamCategory.SCHOOLS),
+    ExamSuggestion("Grade 8 Basic Level Examination (BLE)", ExamCategory.SCHOOLS),
+)
+
+fun fullTestCountryName(code: String): String = Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.ENGLISH)
+
+val fullTestCountries by lazy {
+    val featured = listOf("IN", "NP")
+    featured + Locale.getISOCountries().filterNot { it in featured }.sortedBy(::fullTestCountryName)
+}
 /** 50+ real Indian competitive/entrance and government-job exams, split into the two categories
  *  the Full Test entry screen shows as separate horizontally-scrollable rows. */
 val FULL_TEST_EXAM_SUGGESTIONS = listOf(

@@ -14,7 +14,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class CertificateDesignDto(
     val id: String? = null,
-    @SerialName("user_id") val userId: String,
+    @SerialName("user_id") val userId: String = "",
     val title: String,
     @SerialName("body_text") val bodyText: String,
     @SerialName("company_name") val companyName: String,
@@ -24,6 +24,13 @@ data class CertificateDesignDto(
     @SerialName("signature_url") val signatureUrl: String? = null,
     @SerialName("issue_date_label") val issueDateLabel: String = "Date of Issue",
     val template: String = "traditional"
+)
+
+@Serializable
+data class CertificateTemplateSummary(
+    val id: String,
+    val name: String,
+    @SerialName("updated_at") val updatedAt: String? = null
 )
 
 /** Insert/update payload — omits [CertificateDesignDto.id] (server-generated, never sent back). */

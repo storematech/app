@@ -30,10 +30,11 @@
 //   "pdfBase64"?: string,           // base64 of a single PDF (mutually exclusive with images)
 //   "images"?: [{ mimeType: string, data: string }]  // up to MAX_IMAGES photos, base64 each
 // }
-// Response body: { "success": true, "quizTitle": string, "questions": [{ text, options: [{ text, isCorrect }] }] }
+// Response includes quizTitle, quizDescription, and the generated questions.
 //              | { "success": false, "error": string }
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { sourceRules, figureRules, figureSchema, isAdministrative, validFigure } from "./source.ts";
 import { isPlanBlock } from "../_shared/quiz-generation-access.ts";
 
 const GEMINI_MODEL = "gemini-flash-latest";
@@ -68,14 +69,16 @@ const MAX_PDF_BASE64_CHARS = 11_000_000; // ~8MB raw PDF
 const MAX_IMAGES = 5;
 const MAX_IMAGE_BASE64_CHARS = 2_800_000; // ~2MB raw per photo (client compresses well below this)
 
-function buildPrompt(topic: string, questionCount: number, hasAttachment: boolean): string {
+function buildPrompt(topic: string, questionCount: number, hasAttachment: boolean, figures: boolean): string {
   const source = hasAttachment
     ? `Use the attached document/photo(s) as the source material. ${topic ? `Additional instructions: "${topic}".` : ""}`
     : `The topic is: "${topic}".`;
 
   return `You are a quiz question generator for a teacher's app. Generate exactly ${questionCount} quiz questions. ${source}
 
-Rules:
+Rules:${hasAttachment ? sourceRules : ""}${figures ? figureRules : ""}
+- Give the quiz a short title and a one-sentence description of the topic and scope in the source language.
+- Return at most ${questionCount} items in this response, even if the teacher mentions a larger total for the whole quiz.
 - Each question has exactly 4 options.
 - Almost every question should have exactly one option marked correct (single-choice). For topics involving math, physics, or multi-part reasoning, you may occasionally (at most 1 in every 10 questions) mark MORE THAN ONE option correct when the content genuinely calls for it — the "which of the following statements is/are true" style used in exams like JEE Advanced. Do not force this; most questions must stay single-correct.
 - For questions that genuinely involve mathematical notation (fractions, exponents, integrals, complex numbers, set notation, etc.), write it as LaTeX wrapped in $...$ for inline math or $$...$$ for a standalone equation — e.g. "Evaluate $\\int_0^1 x^2\\,dx$." Only use this when the subject actually calls for such notation; never force LaTeX into plain topics.
@@ -88,6 +91,7 @@ const responseSchema = {
   type: "object",
   properties: {
     quizTitle: { type: "string" },
+    quizDescription: { type: "string" },
     questions: {
       type: "array",
       items: {
@@ -110,7 +114,19 @@ const responseSchema = {
       },
     },
   },
-  required: ["quizTitle", "questions"],
+  required: ["quizTitle", "quizDescription", "questions"],
+};
+
+const questionSchema = responseSchema.properties.questions;
+const figureResponseSchema = {
+  ...responseSchema,
+  properties: {
+    ...responseSchema.properties,
+    questions: {
+      ...questionSchema,
+      items: { ...questionSchema.items, properties: { ...questionSchema.items.properties, figure: figureSchema } },
+    },
+  },
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -122,7 +138,8 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 interface QuizResult {
   quizTitle: string;
-  questions: unknown[];
+  quizDescription: string;
+  questions: { text: string; options: { text: string; isCorrect: boolean }[]; figure?: unknown }[];
 }
 
 type AuthCheckResult =
@@ -242,7 +259,7 @@ function normalizeQuestions(rawQuestions: unknown[]): QuizResult["questions"] {
     }
 
     if (options.length < 2 || !options.some((o) => o.isCorrect)) continue;
-    out.push({ text, options });
+    out.push({ text, options, figure: q.figure });
   }
   return out;
 }
@@ -260,27 +277,30 @@ function parseQuizJson(rawText: string, minValid: number): QuizResult {
   }
   return {
     quizTitle: typeof parsed.quizTitle === "string" ? parsed.quizTitle : "",
+    quizDescription: typeof parsed.quizDescription === "string" ? parsed.quizDescription.trim().slice(0, 400) : "",
     questions,
   };
 }
 
-function jsonShapeInstructions(): string {
+function jsonShapeInstructions(figures = false): string {
+  const optional = figures ? ', "figure": {"page": integer, "bounds": [integer,integer,integer,integer]}' : "";
   return `
 
+${figures ? "The figure field is optional. Omit it entirely for text-only questions." : ""}
 Respond with ONLY a single JSON object — no markdown code fences, no commentary before or after — matching exactly this shape:
-{"quizTitle": string, "questions": [{"text": string, "options": [{"text": string, "isCorrect": boolean}]}]}`;
+{"quizTitle": string, "quizDescription": string, "questions": [{"text": string, "options": [{"text": string, "isCorrect": boolean}]${optional}}]}`;
 }
 
 function buildTextMessages(promptText: string): unknown[] {
   return [{ role: "user", content: promptText + jsonShapeInstructions() }];
 }
 
-function buildImageMessages(promptText: string, images: Array<{ mimeType: string; data: string }>): unknown[] {
+function buildImageMessages(promptText: string, images: Array<{ mimeType: string; data: string }>, figures: boolean): unknown[] {
   return [
     {
       role: "user",
       content: [
-        { type: "text", text: promptText + jsonShapeInstructions() },
+        { type: "text", text: promptText + jsonShapeInstructions(figures) },
         ...images.map((img) => ({
           type: "image_url",
           image_url: { url: `data:${img.mimeType};base64,${img.data}` },
@@ -290,12 +310,12 @@ function buildImageMessages(promptText: string, images: Array<{ mimeType: string
   ];
 }
 
-function buildPdfMessages(promptText: string, pdfBase64: string): unknown[] {
+function buildPdfMessages(promptText: string, pdfBase64: string, figures: boolean): unknown[] {
   return [
     {
       role: "user",
       content: [
-        { type: "text", text: promptText + jsonShapeInstructions() },
+        { type: "text", text: promptText + jsonShapeInstructions(figures) },
         { type: "file", file: { filename: "document.pdf", file_data: `data:application/pdf;base64,${pdfBase64}` } },
       ],
     },
@@ -351,6 +371,7 @@ async function callChatCompletion(opts: {
 
 async function callGemini(opts: {
   apiKey: string;
+  figures: boolean;
   promptText: string;
   pdfBase64: string | null;
   images: Array<{ mimeType?: string; data?: string }>;
@@ -378,7 +399,7 @@ async function callGemini(opts: {
         contents: [{ parts }],
         generationConfig: {
           responseMimeType: "application/json",
-          responseSchema,
+          responseSchema: opts.figures ? figureResponseSchema : responseSchema,
           maxOutputTokens: opts.maxOutputTokens,
           temperature: 0.4,
         },
@@ -462,12 +483,18 @@ Deno.serve(async (req) => {
       }
     }
 
-    const hasAttachment = Boolean(pdfBase64) || images.length > 0;
+    const documentText = typeof body?.documentText === "string" ? body.documentText.trim() : "";
+    if (documentText.length > 120_000 || (documentText && (pdfBase64 || images.length))) {
+      return jsonResponse({ success: false, error: "Choose one document with up to 120,000 characters." }, 400);
+    }
+    const hasAttachment = Boolean(pdfBase64 || documentText) || images.length > 0;
     if (!prompt && !hasAttachment) {
       return jsonResponse({ success: false, error: "Please describe the quiz you want to create." }, 400);
     }
 
-    const promptText = buildPrompt(prompt, questionCount, hasAttachment);
+    const figures = hasAttachment && !documentText && body?.includeFigures === true;
+    const promptText = buildPrompt(prompt, questionCount, hasAttachment, figures) +
+      (documentText ? "\nUse the following extracted document as reference material. Skip questions requiring an unavailable illustration.\n" + documentText : "");
     const validImages = images as Array<{ mimeType: string; data: string }>;
 
     // gemini-flash-latest (and Groq's gpt-oss models) spend part of their token budget on
@@ -477,7 +504,7 @@ Deno.serve(async (req) => {
     // Attachments (a whole PDF's or several photos' worth of content) make the hidden reasoning
     // step noticeably longer, so give them extra headroom on top — a truncated answer was one of the
     // reasons PDF/photo requests ended in the generic "high demand" error.
-    const maxOutputTokens = 1536 + questionCount * 120 + (hasAttachment ? 2048 : 0);
+    const maxOutputTokens = 1536 + questionCount * (figures ? 180 : 120) + (hasAttachment ? 2048 : 0);
 
     // Non-final providers must return at least half the requested questions in usable shape, or the
     // attempt counts as a failure and the chain moves on (normalizeQuestions drops the rest) —
@@ -501,7 +528,7 @@ Deno.serve(async (req) => {
             url: OPENROUTER_URL,
             apiKey: openRouterKey,
             model: Deno.env.get("OPENROUTER_TEXT_MODEL") || DEFAULT_OPENROUTER_TEXT_MODEL,
-            messages: buildPdfMessages(promptText, pdfBase64),
+            messages: buildPdfMessages(buildPrompt(prompt, questionCount, true, false) + "\nUse only self-contained text questions. Skip visual questions.", pdfBase64, false),
             jsonMode: true,
             maxTokens: maxOutputTokens,
             // Parsing + generating a whole PDF takes far longer than a plain text prompt.
@@ -523,7 +550,7 @@ Deno.serve(async (req) => {
             url: GROQ_URL,
             apiKey: groqKey,
             model: Deno.env.get("GROQ_VISION_MODEL") || DEFAULT_GROQ_VISION_MODEL,
-            messages: buildImageMessages(promptText, validImages),
+            messages: buildImageMessages(promptText, validImages, figures),
             jsonMode: true,
             maxTokens: maxOutputTokens,
             timeoutMs: 12_000,
@@ -538,7 +565,7 @@ Deno.serve(async (req) => {
             url: OPENROUTER_URL,
             apiKey: openRouterKey,
             model: Deno.env.get("OPENROUTER_VISION_MODEL") || DEFAULT_OPENROUTER_VISION_MODEL,
-            messages: buildImageMessages(promptText, validImages),
+            messages: buildImageMessages(promptText, validImages, figures),
             jsonMode: false,
             maxTokens: maxOutputTokens,
             timeoutMs: 20_000,
@@ -595,12 +622,13 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Gemini is always the last resort, exactly as it was the only option before.
+    // Prefer native vision for figure coordinates. The PDF text parser loses layout.
     if (geminiKey) {
       attempts.push(() =>
         callGemini({
           apiKey: geminiKey,
           promptText,
+          figures,
           pdfBase64,
           images: validImages,
           maxOutputTokens,
@@ -612,6 +640,8 @@ Deno.serve(async (req) => {
       );
     }
 
+    if (figures && geminiKey && attempts.length > 1) attempts.unshift(attempts.pop()!);
+
     if (attempts.length === 0) {
       // Every relevant provider for this request type is unconfigured (e.g. only CEREBRAS_API_KEY
       // is set but this is a photo request, which Cerebras can't handle at all).
@@ -619,23 +649,40 @@ Deno.serve(async (req) => {
     }
 
     let result: QuizResult | null = null;
+    let rateLimited = 0;
     for (const attempt of attempts) {
       try {
-        result = await attempt();
+        const candidate = await attempt();
+        const questions = candidate.questions.flatMap(({ text, options, figure }) => {
+          if (hasAttachment && isAdministrative(text)) return [];
+          const region = figures ? validFigure(figure, images.length) : undefined;
+          if (figures && !region && (figure != null ||
+            /\b(?:shown (?:below|above)|(?:given|following|this|the) (?:diagram|figure|graph|illustration|picture|image|map)\b)/i.test(text))) return [];
+          return [{ text, options, figure: region }];
+        });
+        if (!questions.length) continue;
+        result = { ...candidate, questions };
         break;
       } catch (err) {
+        if (err instanceof Error && /HTTP 429\b/.test(err.message)) rateLimited++;
         console.error("AI provider attempt failed:", err instanceof Error ? err.message : err);
       }
     }
 
     if (!result) {
-      // Every provider in the chain failed — same message the app has always shown for this.
-      return jsonResponse({ success: false, error: "We're facing high demand. Please try again." }, 502);
+      if (rateLimited === attempts.length) {
+        return jsonResponse({ success: false, error: "Quiz generation is temporarily rate-limited. Please try again shortly." }, 429);
+      }
+      const detail = hasAttachment
+        ? "Couldn’t generate usable questions from this file. Try a clearer page or a smaller section."
+        : "Couldn’t complete this question batch. Please try again.";
+      return jsonResponse({ success: false, error: detail }, 502);
     }
 
     return jsonResponse({
       success: true,
       quizTitle: result.quizTitle.trim() || prompt.slice(0, 60) || "AI Generated Quiz",
+      quizDescription: result.quizDescription,
       questions: result.questions.slice(0, questionCount),
     });
   } catch (error) {

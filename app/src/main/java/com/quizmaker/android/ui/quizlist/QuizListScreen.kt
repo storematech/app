@@ -1,10 +1,14 @@
 package com.quizmaker.android.ui.quizlist
 
+import com.quizmaker.android.ui.common.YunoAlertButton
+import com.quizmaker.android.ui.common.YunoAlertDialog
+import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -30,36 +35,41 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.NoteAdd
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -71,6 +81,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +91,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,8 +102,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.quizmaker.android.core.theme.AiCardBg
-import com.quizmaker.android.core.theme.AiCardBorder
+import com.quizmaker.android.core.network.AppResult
 import com.quizmaker.android.core.theme.AppBackground
 import com.quizmaker.android.core.theme.BorderGray
 import com.quizmaker.android.core.theme.BrandIndigo
@@ -106,14 +118,20 @@ import com.quizmaker.android.ui.common.AiSummaryCard
 import com.quizmaker.android.ui.common.BlurBehindDialog
 import com.quizmaker.android.ui.common.EmptyState
 import com.quizmaker.android.ui.common.ErrorBanner
-import com.quizmaker.android.ui.common.GradientButton
 import com.quizmaker.android.ui.common.ListScreenSkeleton
 import com.quizmaker.android.ui.common.LoadingCrossfade
-import com.quizmaker.android.ui.common.QuizFeaturesBanner
 import com.quizmaker.android.ui.common.ShareQuizSheet
 import com.quizmaker.android.ui.common.TrialPaywallSheet
 import com.quizmaker.android.ui.common.elevatedSurface
+import com.quizmaker.android.util.QuizDetailCsvExporter
+import com.quizmaker.android.util.QuizDetailPdfExporter
+import com.quizmaker.android.util.QuizResultsExcelExporter
 import com.quizmaker.android.util.formatShortDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -130,6 +148,7 @@ fun QuizListScreen(
     viewModel: QuizListViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var quizPendingClose by remember { mutableStateOf<Quiz?>(null) }
     var quizPendingDelete by remember { mutableStateOf<Quiz?>(null) }
     var quizPendingShare by remember { mutableStateOf<Quiz?>(null) }
     var quizPendingMenu by remember { mutableStateOf<Quiz?>(null) }
@@ -139,11 +158,13 @@ fun QuizListScreen(
     // to this same screen instance — hiltViewModel() keeps the same ViewModel alive across that
     // round trip, so its one-shot init{} load never sees the change on its own. Reload on every
     // resume after the first (which already happened via init{}), same fix as Question Bank's.
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         var isFirstResume = true
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                now = System.currentTimeMillis()
                 if (isFirstResume) isFirstResume = false else viewModel.refresh()
             }
         }
@@ -151,140 +172,91 @@ fun QuizListScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // The bottom nav bar's own Scaffold (NavGraph) already reserves the system nav-bar inset, so
-    // this only adds the top one — unlike Dashboard, this screen has no full-bleed banner to
-    // manually paint behind the status bar, so without this the Create Quiz button rendered
-    // right against it with no clearance.
+    var filter by rememberSaveable { mutableStateOf(QuizFilter.ALL) }
+    var sort by rememberSaveable { mutableStateOf(QuizSort.NEWEST) }
+    val source = remember(uiState.filteredQuizzes) { uiState.filteredQuizzes.distinctBy { it.id } }
+    LaunchedEffect(uiState.allQuizzes, uiState.searchResults, now) {
+        val next = (uiState.allQuizzes.asSequence() + uiState.searchResults.orEmpty().asSequence()).flatMap { sequenceOf(it.startsAt?.toEpochMilliseconds(), it.endsAt?.toEpochMilliseconds()?.plus(1)) }
+            .filterNotNull().filter { it > now }.minOrNull()
+        if (next != null) {
+            delay((next - System.currentTimeMillis()).coerceAtLeast(1))
+            now = System.currentTimeMillis()
+        }
+    }
+    val rows = remember(source, filter, sort, uiState.responseCounts, now) {
+        source.libraryRows(filter, sort, uiState.responseCounts, now)
+    }
+    val more = !uiState.endReached && uiState.searchQuery.isBlank()
+    val listState = rememberLazyListState()
+    val shouldLoadMore by remember {
+        derivedStateOf {
+            val layout = listState.layoutInfo
+            layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index ?: 0) >= layout.totalItemsCount - 4
+        }
+    }
+    LaunchedEffect(shouldLoadMore, uiState.allQuizzes.size, more, filter, sort, uiState.isLoading, uiState.errorMessage) {
+        if ((shouldLoadMore || sort != QuizSort.NEWEST) && more && uiState.errorMessage == null) viewModel.loadMore()
+    }
     Scaffold(containerColor = AppBackground, contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Top)) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                Spacer(Modifier.height(20.dp))
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    GradientButton(
-                        text = "Create Quiz",
-                        onClick = { viewModel.onCreateQuizClick(onCreateQuiz) },
-                        leadingIcon = Icons.Default.NoteAdd,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .border(1.dp, BrandIndigo, RoundedCornerShape(50))
-                            .clickable(onClick = onOpenAi)
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BrandIndigo, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("AI", color = BrandIndigo, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-            }
-
-            Box(modifier = Modifier.fillMaxSize()) {
-            LoadingCrossfade(
-                isLoading = uiState.isLoading,
-                loadingContent = {
-                    ListScreenSkeleton(rowCount = 5, rowLineWidths = listOf(160.dp, 110.dp, 200.dp))
-                }
-            ) {
-                val listState = rememberLazyListState()
-                val shouldLoadMore by remember {
-                    derivedStateOf {
-                        val layoutInfo = listState.layoutInfo
-                        val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                        layoutInfo.totalItemsCount > 0 && lastVisible >= layoutInfo.totalItemsCount - 5
-                    }
-                }
-                LaunchedEffect(shouldLoadMore) {
-                    if (shouldLoadMore) viewModel.loadMore()
-                }
-
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    item { QuizFeaturesBanner() }
-
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to BrandIndigoLight, .4f to AppBackground)).padding(padding)) {
+            LoadingCrossfade(isLoading = uiState.isLoading && uiState.allQuizzes.isEmpty(),
+                loadingContent = { ListScreenSkeleton(rowCount = 5, rowLineWidths = listOf(160.dp, 110.dp, 200.dp)) }) {
+                LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = 15.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
-                        OutlinedTextField(
-                            value = uiState.searchQuery,
-                            onValueChange = viewModel::onSearchQueryChange,
-                            placeholder = { Text("Search quizzes...") },
-                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    uiState.errorMessage?.let {
-                        item { ErrorBanner(message = it, onRetry = viewModel::refresh) }
-                    }
-
-                    if (uiState.filteredQuizzes.isEmpty()) {
-                        item {
-                            EmptyState(
-                                icon = Icons.Default.NoteAdd,
-                                title = if (uiState.allQuizzes.isEmpty()) "No quizzes yet" else "No matches",
-                                subtitle = if (uiState.allQuizzes.isEmpty()) "Create your first quiz to get started." else "Try a different search term."
-                            )
+                        val loaded = uiState.allQuizzes
+                        val subtitle = when {
+                            !uiState.endReached -> "Manage quizzes and results"
+                            loaded.isEmpty() -> "Create your first quiz"
+                            else -> "${loaded.count { it.libraryStatus(now) == QuizFilter.OPEN }} open · ${loaded.count { it.libraryStatus(now) == QuizFilter.SCHEDULED }} scheduled"
                         }
-                        if (uiState.allQuizzes.isEmpty()) {
-                            item {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                                    Spacer(Modifier.height(8.dp))
-                                    OutlinedButton(onClick = onOpenAi) {
-                                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(8.dp))
-                                        Text("Explore Templates")
-                                    }
-                                    Spacer(Modifier.height(24.dp))
+                        QuizLibraryHero(subtitle, { viewModel.onCreateQuizClick(onCreateQuiz) }, onOpenAi)
+                    }
+                    item {
+                        QuizSearch(uiState.searchQuery, viewModel::onSearchQueryChange, sort) { sort = it }
+                        Spacer(Modifier.height(6.dp))
+                        QuizFilters(filter, source.size.toString() + if (more) "+" else "") { filter = it }
+                    }
+                    uiState.errorMessage?.let { item { ErrorBanner(message = it, onRetry = viewModel::refresh) } }
+                    if (rows.isEmpty() && !more && !uiState.isLoading && uiState.errorMessage == null) {
+                        val empty = uiState.allQuizzes.isEmpty() && uiState.searchQuery.isBlank()
+                        item {
+                            EmptyState(icon = Icons.AutoMirrored.Filled.NoteAdd,
+                                title = if (empty) "No quizzes yet" else "No matches",
+                                subtitle = if (empty) "Create your first quiz to get started." else "Try another search or filter.")
+                        }
+                        if (empty) item {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                OutlinedButton(onClick = onOpenAi) {
+                                    Icon(Icons.Default.AutoAwesome, null, Modifier.size(18.dp))
+                                    Text(" Explore Templates")
                                 }
                             }
                         }
-                    } else {
-                        items(uiState.filteredQuizzes, key = { it.id }) { quiz ->
-                            QuizListRow(
-                                quiz = quiz,
-                                questionCount = uiState.questionCounts[quiz.id],
-                                responseCount = uiState.responseCounts[quiz.id],
-                                aiSummary = uiState.aiSummaries[quiz.id],
-                                isAiSummaryExpanded = quiz.id in uiState.expandedAiSummaryQuizIds,
-                                isAiSummaryLoading = quiz.id in uiState.loadingAiSummaryQuizIds,
-                                isDeleting = quiz.id == uiState.deletingQuizId,
-                                onToggleAiSummary = { viewModel.onToggleAiSummary(quiz.id) },
-                                onClick = { onOpenQuiz(quiz.id) },
-                                onViewLeaderboard = { onViewLeaderboard(quiz.id) },
-                                onOpenQuizDetailView = { onOpenQuizDetailView(quiz.id) },
-                                onShare = { quizPendingShare = quiz },
-                                onMenuClick = { quizPendingMenu = quiz },
-                                onEditQuiz = { onEditQuiz(quiz.id) }
-                            )
+                    }
+                    items(rows, key = { it.id }) { quiz ->
+                        QuizListRow(quiz = quiz, status = quiz.libraryStatus(now),
+                            questionCount = uiState.questionCounts[quiz.id],
+                            responseCount = uiState.responseCounts[quiz.id],
+                            aiSummary = uiState.aiSummaries[quiz.id],
+                            isAiSummaryExpanded = quiz.id in uiState.expandedAiSummaryQuizIds,
+                            isAiSummaryLoading = quiz.id in uiState.loadingAiSummaryQuizIds,
+                            isDeleting = quiz.id == uiState.deletingQuizId,
+                            onToggleAiSummary = { viewModel.onToggleAiSummary(quiz.id) },
+                            onClick = { onOpenQuiz(quiz.id) },
+                            onViewLeaderboard = { onViewLeaderboard(quiz.id) },
+                            onShare = { quizPendingShare = quiz },
+                            onMenuClick = { quizPendingMenu = quiz },
+                            onEditQuiz = { onEditQuiz(quiz.id) })
+                    }
+                    if (uiState.isLoadingMore) item {
+                        Box(Modifier.fillMaxWidth().padding(14.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(24.dp), color = BrandIndigo, strokeWidth = 2.dp)
                         }
                     }
-                    if (uiState.isLoadingMore) {
-                        item {
-                            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = BrandIndigo, strokeWidth = 2.dp)
-                            }
-                        }
-                    }
-                    item { Spacer(Modifier.height(80.dp)) }
                 }
             }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(28.dp)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, AppBackground)))
-                )
-            }
+            if (uiState.isLoading && uiState.allQuizzes.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     }
 
@@ -305,13 +277,29 @@ fun QuizListScreen(
         )
     }
 
+    quizPendingClose?.let { quiz ->
+        YunoAlertDialog(
+            onDismissRequest = { quizPendingClose = null },
+            title = { Text("Close quiz?") },
+            text = { Text("“${quiz.title}” will stop accepting submissions.") },
+            confirmButton = {
+                YunoAlertButton(onClick = {
+                    quizPendingClose = null
+                    viewModel.closeQuiz(quiz.id)
+                }) { Text("Close quiz") }
+            },
+            dismissButton = { TextButton({ quizPendingClose = null }) { Text("Cancel") } }
+        )
+    }
+
     quizPendingDelete?.let { quiz ->
-        AlertDialog(
+        YunoAlertDialog(
+            warning = true,
             onDismissRequest = { quizPendingDelete = null },
             title = { BlurBehindDialog(); Text("Delete \"${quiz.title}\"?") },
             text = { Text("This permanently deletes the quiz and all of its responses.") },
             confirmButton = {
-                TextButton(onClick = {
+                YunoAlertButton(onClick = {
                     viewModel.deleteQuiz(quiz.id)
                     quizPendingDelete = null
                 }) { Text("Delete") }
@@ -324,6 +312,7 @@ fun QuizListScreen(
 
     quizPendingMenu?.let { quiz ->
         QuizActionsSheet(
+            viewModel = viewModel,
             quiz = quiz,
             onDismiss = { quizPendingMenu = null },
             onDuplicate = { viewModel.duplicateQuiz(quiz.id) },
@@ -331,7 +320,7 @@ fun QuizListScreen(
             onOpenQuizAnalysis = { onOpenQuizAnalysis(quiz.id) },
             onOpenQuizDetailView = { onOpenQuizDetailView(quiz.id) },
             onLinkToClass = { quizPendingLinkToClass = quiz },
-            onClose = { viewModel.closeQuiz(quiz.id) },
+            onClose = { quizPendingClose = quiz },
             onRequestDelete = { quizPendingDelete = quiz }
         )
     }
@@ -343,6 +332,7 @@ fun QuizListScreen(
 
 @Composable
 private fun QuizListRow(
+    status: QuizFilter,
     quiz: Quiz,
     questionCount: Int?,
     responseCount: Int?,
@@ -353,46 +343,45 @@ private fun QuizListRow(
     onToggleAiSummary: () -> Unit,
     onClick: () -> Unit,
     onViewLeaderboard: () -> Unit,
-    onOpenQuizDetailView: () -> Unit,
     onShare: () -> Unit,
     onMenuClick: () -> Unit,
     onEditQuiz: () -> Unit
 ) {
     Box(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .elevatedSurface(shape = RoundedCornerShape(20.dp))
-                .padding(18.dp)
-                .alpha(if (isDeleting) 0.4f else 1f)
-        ) {
-            Column(modifier = Modifier.clickable(enabled = !isDeleting, onClick = onClick)) {
-                Text(quiz.title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextPrimary)
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.CalendarToday, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(formatShortDate(quiz.createdAt), color = TextSecondary, fontSize = 13.sp)
+        Surface(Modifier.fillMaxWidth().alpha(if (isDeleting) .4f else 1f),
+            shape = RoundedCornerShape(21.dp), color = SurfaceWhite, border = BorderStroke(1.dp, BorderGray)) {
+            Column(Modifier.padding(13.dp)) {
+                Row(Modifier.fillMaxWidth().clickable(enabled = !isDeleting, onClickLabel = "View quiz", onClick = onClick),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuizThumbnail(quiz, Modifier.size(70.dp, 76.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            QuizStatusBadge(status)
+                            Text(formatShortDate(quiz.createdAt), color = TextSecondary, fontSize = 11.sp)
+                        }
+                        Text(quiz.title, fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
+                            lineHeight = 21.sp, color = TextPrimary)
+                        val questions = if (questionCount == 1) "1 question" else "${questionCount ?: "–"} questions"
+                        val responses = if (responseCount == 1) "1 submission" else "${responseCount ?: "–"} submissions"
+                        Text("$questions · $responses", color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+                    }
+                    Icon(Icons.Default.ChevronRight, null, Modifier.size(17.dp), tint = TextSecondary)
                 }
-                Spacer(Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("${questionCount ?: "-"} questions", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    Text("${responseCount ?: "-"} submissions", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 9.dp), color = BorderGray)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    QuizShortcut("AI recap", if (isAiSummaryExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.AutoAwesome,
+                        !isDeleting, 1.1f, Color(0xFFF5F0FF), Color(0xFF7041BF), onToggleAiSummary)
+                    QuizShortcut("Edit", Icons.Default.Edit, !isDeleting, click = onEditQuiz)
+                    QuizShortcut("Leaderboard", Icons.Default.EmojiEvents, !isDeleting, 1.55f, click = onViewLeaderboard)
+                    QuizShortcut("Share", Icons.Default.Share, !isDeleting, 1f, BrandIndigoLight,
+                        MaterialTheme.colorScheme.primary, onShare)
+                    QuizShortcut("More", Icons.Default.MoreHoriz, !isDeleting, click = onMenuClick)
                 }
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AiSummaryIconButton(isExpanded = isAiSummaryExpanded, onClick = onToggleAiSummary)
-                CircleIconButton(icon = Icons.Default.Edit, onClick = onEditQuiz)
-                CircleIconButton(icon = Icons.Default.EmojiEvents, onClick = onViewLeaderboard)
-                CircleIconButton(icon = Icons.Default.Visibility, onClick = onOpenQuizDetailView)
-                CircleIconButton(icon = Icons.Default.Share, onClick = onShare)
-                CircleIconButton(icon = Icons.Default.MoreVert, onClick = onMenuClick)
-            }
-            AnimatedVisibility(visible = isAiSummaryExpanded, enter = expandVertically(), exit = shrinkVertically()) {
-                Column {
-                    Spacer(Modifier.height(14.dp))
-                    AiSummaryCard(summary = aiSummary, isLoading = isAiSummaryLoading)
+                AnimatedVisibility(isAiSummaryExpanded, enter = expandVertically(), exit = shrinkVertically()) {
+                    Column {
+                        Spacer(Modifier.height(14.dp))
+                        AiSummaryCard(summary = aiSummary, isLoading = isAiSummaryLoading)
+                    }
                 }
             }
         }
@@ -417,26 +406,6 @@ private fun QuizListRow(
 /** The "AI" icon that toggles a quiz card's AI Summary open/closed — same light tint as the
  *  AiSummaryCard it opens (see its KDoc: this is branded as AI but is just cached SQL stats),
  *  not a bold fill, so it reads as a subtle toggle rather than competing with the row's other icons. */
-@Composable
-private fun AiSummaryIconButton(isExpanded: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(AiCardBg)
-            .border(1.dp, AiCardBorder, CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.AutoAwesome,
-            contentDescription = "AI Summary",
-            tint = BrandIndigo,
-            modifier = Modifier.size(18.dp)
-        )
-    }
-}
-
 /**
  * A screen-covering, bottom-anchored actions panel — deliberately built on [Dialog] instead of
  * Material3's ModalBottomSheet so it can slide up without also picking up ModalBottomSheet's
@@ -444,6 +413,7 @@ private fun AiSummaryIconButton(isExpanded: Boolean, onClick: () -> Unit) {
  */
 @Composable
 private fun QuizActionsSheet(
+    viewModel: QuizListViewModel,
     quiz: Quiz,
     onDismiss: () -> Unit,
     onDuplicate: () -> Unit,
@@ -479,6 +449,7 @@ private fun QuizActionsSheet(
                         .background(SurfaceWhite)
                         .clickable(indication = null, interactionSource = noRipple, onClick = {})
                         .navigationBarsPadding()
+                        .verticalScroll(rememberScrollState())
                         .padding(bottom = 8.dp)
                 ) {
                     Spacer(Modifier.height(10.dp))
@@ -491,26 +462,25 @@ private fun QuizActionsSheet(
                             .background(BorderGray)
                     )
                     Spacer(Modifier.height(14.dp))
-                    Text(
-                        quiz.title,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 20.dp)
-                    )
-                    Spacer(Modifier.height(8.dp))
-
-                    SheetActionRow("Master Paper", Icons.Default.Description) { onDismiss(); onOpenMasterPaper() }
-                    SheetActionRow("Question Performance", Icons.Default.BarChart) { onDismiss(); onOpenQuizAnalysis() }
-                    SheetActionRow("Quiz Detail View", Icons.Default.Assignment) { onDismiss(); onOpenQuizDetailView() }
-                    SheetActionRow("Duplicate Quiz", Icons.Default.ContentCopy) { onDismiss(); onDuplicate() }
-                    SheetActionRow("Link to Class", Icons.Default.GroupAdd) { onDismiss(); onLinkToClass() }
-                    if (!quiz.isClosed) {
-                        SheetActionRow("Close Quiz", Icons.Default.Lock) { onDismiss(); onClose() }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        QuizThumbnail(quiz, Modifier.size(50.dp))
+                        Text(quiz.title, Modifier.weight(1f), fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp, color = TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        IconButton(onDismiss) { Icon(Icons.Default.Close, "Dismiss quiz actions") }
                     }
-                    SheetActionRow("Delete Quiz", Icons.Default.Delete, tint = ErrorRed) { onDismiss(); onRequestDelete() }
+                    SheetHeading("Quiz & results")
+                    SheetActionRow("View quiz", Icons.Default.Visibility) { onDismiss(); onOpenQuizDetailView() }
+                    SheetActionRow("Question performance", Icons.Default.BarChart) { onDismiss(); onOpenQuizAnalysis() }
+                    SheetActionRow("Master paper (PDF)", Icons.Default.Description) { onDismiss(); onOpenMasterPaper() }
+                    SheetHeading("Export results")
+                    ResultExports(quiz, viewModel, onDismiss)
+                    SheetHeading("Manage")
+                    SheetActionRow("Link to class", Icons.Default.GroupAdd) { onDismiss(); onLinkToClass() }
+                    SheetActionRow("Duplicate quiz", Icons.Default.ContentCopy) { onDismiss(); onDuplicate() }
+                    HorizontalDivider(Modifier.padding(horizontal = 18.dp, vertical = 6.dp), color = BorderGray)
+                    if (!quiz.isClosed) SheetActionRow("Close quiz", Icons.Default.Lock) { onDismiss(); onClose() }
+                    SheetActionRow("Delete quiz", Icons.Default.Delete, tint = MaterialTheme.colorScheme.error) { onDismiss(); onRequestDelete() }
                 }
             }
         }
@@ -589,7 +559,7 @@ private fun LinkToClassSheet(quiz: Quiz, onDismiss: () -> Unit, viewModel: LinkT
 @Composable
 private fun CreateAndLinkClassDialog(isCreating: Boolean, onDismiss: () -> Unit, onCreate: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
-    AlertDialog(
+    YunoAlertDialog(
         onDismissRequest = onDismiss,
         title = { BlurBehindDialog(); Text("New Class") },
         text = {
@@ -602,8 +572,8 @@ private fun CreateAndLinkClassDialog(isCreating: Boolean, onDismiss: () -> Unit,
             )
         },
         confirmButton = {
-            TextButton(enabled = !isCreating, onClick = { onCreate(name) }) {
-                Text(if (isCreating) "Creating…" else "Create & Link", color = BrandIndigo, fontWeight = FontWeight.Bold)
+            YunoAlertButton(enabled = !isCreating, onClick = { onCreate(name) }) {
+                Text(if (isCreating) "Creating…" else "Create & Link", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -614,29 +584,86 @@ private fun CreateAndLinkClassDialog(isCreating: Boolean, onDismiss: () -> Unit,
 
 @Composable
 private fun SheetActionRow(label: String, icon: ImageVector, tint: Color = TextPrimary, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(16.dp))
-        Text(label, color = tint, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val accent = when (icon) {
+            Icons.Default.Delete -> MaterialTheme.colorScheme.error
+            Icons.Default.Lock -> TextSecondary
+            Icons.Default.BarChart -> Color(0xFF9565EB)
+            Icons.Default.GroupAdd -> Color(0xFF079977)
+            else -> MaterialTheme.colorScheme.primary
+        }
+        Box(Modifier.size(38.dp).background(accent.copy(alpha = .11f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(20.dp), tint = accent)
+        }
+        Text(label, Modifier.weight(1f), color = tint, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+        Icon(Icons.Default.ChevronRight, null, Modifier.size(17.dp), tint = TextSecondary)
     }
 }
 
 @Composable
-private fun CircleIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .border(1.dp, BorderGray, CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, contentDescription = null, tint = BrandIndigo, modifier = Modifier.size(18.dp))
+private fun SheetHeading(title: String) {
+    Text(title.uppercase(), Modifier.padding(start = 18.dp, top = 13.dp, bottom = 5.dp),
+        fontWeight = FontWeight.SemiBold, color = TextSecondary, letterSpacing = 1.sp, fontSize = 11.sp)
+}
+
+private enum class ReportFormat(val label: String) { PDF("PDF"), EXCEL("Excel"), CSV("CSV") }
+
+@Composable
+private fun ResultExports(quiz: Quiz, viewModel: QuizListViewModel, dismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var running by remember(quiz.id) { mutableStateOf<ReportFormat?>(null) }
+    var message by remember(quiz.id) { mutableStateOf<String?>(null) }
+    fun export(format: ReportFormat) {
+        if (running != null) return
+        running = format
+        message = null
+        scope.launch {
+            try {
+                val result = viewModel.resultsForExport(quiz.id)
+                val data = when (result) {
+                    is AppResult.Success -> result.data
+                    is AppResult.Error -> {
+                        message = result.message
+                        return@launch
+                    }
+                }
+                if (data.rows.isEmpty()) {
+                    message = "No completed submissions to export yet."
+                    return@launch
+                }
+                val intent = withContext(Dispatchers.IO) {
+                    when (format) {
+                        ReportFormat.PDF -> QuizDetailPdfExporter.export(context, data, viewModel.getPdfBranding())
+                        ReportFormat.EXCEL -> QuizResultsExcelExporter.export(context, data)
+                        ReportFormat.CSV -> QuizDetailCsvExporter.export(context, data)
+                    }
+                }
+                context.startActivity(Intent.createChooser(intent, "Export results (${format.label})"))
+                dismiss()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                message = "Couldn’t export results. Please try again."
+            } finally {
+                running = null
+            }
+        }
     }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ReportFormat.entries.forEach { format ->
+            OutlinedButton({ export(format) }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = running == null,
+                shape = RoundedCornerShape(13.dp), contentPadding = PaddingValues(4.dp)) {
+                if (running == format) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                else Icon(when (format) {
+                    ReportFormat.PDF -> Icons.Default.PictureAsPdf
+                    ReportFormat.EXCEL -> Icons.Default.TableChart
+                    ReportFormat.CSV -> Icons.Default.Download
+                }, null, Modifier.size(17.dp))
+                Text(" ${format.label}", fontSize = 13.sp)
+            }
+        }
+    }
+    message?.let { Text(it, Modifier.padding(horizontal = 18.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.error) }
 }

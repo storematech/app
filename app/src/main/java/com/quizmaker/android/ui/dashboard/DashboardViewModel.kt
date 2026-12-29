@@ -8,7 +8,6 @@ import com.quizmaker.android.data.model.Quiz
 import com.quizmaker.android.data.model.QuizResponse
 import com.quizmaker.android.data.model.SaleDay
 import com.quizmaker.android.repository.AuthRepository
-import com.quizmaker.android.repository.LearnersRepository
 import com.quizmaker.android.repository.ProfileRepository
 import com.quizmaker.android.repository.QuestionRepository
 import com.quizmaker.android.repository.QuizRepository
@@ -46,9 +45,10 @@ data class DashboardUiState(
     val totalQuizzes: Int = 0,
     val totalQuestions: Int = 0,
     val totalResponses: Int = 0,
+    val weeklyResponses: Int = 0,
+    val activity: List<ActivityBucket> = emptyList(),
     val averageScorePercent: Int = 0,
     val reportedQuestionsCount: Int = 0,
-    val learnersCount: Int = 0,
     val searchQuery: String = "",
     val recentSubmissions: List<QuizResponse> = emptyList(),
     val quizzes: List<Quiz> = emptyList(),
@@ -68,17 +68,22 @@ data class DashboardUiState(
     val featureTourBannerDismissed: Boolean = false
 )
 
-/**
- * Holds the last successfully loaded Dashboard state for the process's lifetime. DashboardViewModel
- * is re-created more often than its NavBackStackEntry survives (e.g. bottom-nav tab switches can
- * tear down and rebuild it), which was showing the full skeleton loader every single time the user
- * came back to Dashboard in the same session even though nothing had actually changed. Seeding a
- * fresh ViewModel from this cache lets it render the last known data immediately while `refresh()`
- * quietly re-fetches in the background, so the skeleton only ever appears once per app session.
- */
+// Keep the source responses too, so a restored screen can change filters without a fetch.
+internal data class DashboardSnapshot(
+    val userId: String,
+    val state: DashboardUiState,
+    val responses: List<QuizResponse>,
+    val loadedAt: Long
+)
+
 @Singleton
 class DashboardStateCache @Inject constructor() {
-    var lastState: DashboardUiState? = null
+    internal var lastState: DashboardSnapshot? = null
+
+    internal fun restore(userId: String?) = lastState?.takeIf { it.userId == userId }
+
+    internal fun shouldRefresh(loadedAt: Long?, now: Long): Boolean =
+        needsRefresh || loadedAt == null || now - loadedAt >= 5 * 60_000L
 
     /** True once the "View Feature" banner's X has been tapped this app session — reset only by a
      *  fresh process start (this is a process-lifetime singleton, same as [lastState]), unlike the
@@ -108,27 +113,33 @@ class DashboardViewModel @Inject constructor(
     private val saleDayRepository: SaleDayRepository,
     private val profileRepository: ProfileRepository,
     private val reportedQuestionsRepository: ReportedQuestionsRepository,
-    private val learnersRepository: LearnersRepository,
     private val featureTourBannerPrefs: FeatureTourBannerPrefs,
     private val stateCache: DashboardStateCache
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(stateCache.lastState?.copy(isLoading = false) ?: DashboardUiState())
+    private val userId = authRepository.currentUserId()
+    private val restored = stateCache.restore(userId)
+    private val _uiState = MutableStateFlow(restored?.state?.copy(
+        showTrialPaywall = false,
+        featureTourBannerDismissed = stateCache.featureTourBannerDismissedThisSession ||
+            restored.state.featureTourBannerDismissed
+    ) ?: DashboardUiState())
     val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
 
-    private var allQuizzes: List<Quiz> = emptyList()
-    private var recentQuizQuestionCounts: Map<String, Int> = emptyMap()
-    private var allCompletedResponses: List<QuizResponse> = emptyList()
-    private var creatorName: String = ""
-    private var totalQuestions: Int = 0
-    private var reportedQuestionsCount: Int = 0
-    private var learnersCount: Int = 0
-    private var activeSale: SaleDay? = null
-    private var trialStatus: TrialStatus = TrialStatus.Premium
-    private var featureTourBannerDismissCount: Int = 0
+    private var allQuizzes = _uiState.value.quizzes
+    private var recentQuizQuestionCounts = _uiState.value.recentQuizQuestionCounts
+    private var allCompletedResponses = restored?.responses.orEmpty()
+    private var creatorName = _uiState.value.creatorName
+    private var totalQuestions = _uiState.value.totalQuestions
+    private var reportedQuestionsCount = _uiState.value.reportedQuestionsCount
+    private var activeSale = _uiState.value.activeSale
+    private var trialStatus = _uiState.value.trialStatus
+    private var featureTourBannerDismissCount = 0
+    private var loadedAt = restored?.loadedAt
+    private var refreshJob: kotlinx.coroutines.Job? = null
 
     init {
-        refresh()
+        refreshIfNeeded()
         uploadFcmToken()
     }
 
@@ -145,23 +156,18 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
-    /** Called every time the Dashboard screen (re)enters composition (see DashboardScreen's
-     *  LaunchedEffect) — a real re-fetch only if something was actually flagged dirty elsewhere
-     *  (see DashboardStateCache.needsRefresh's KDoc), so simply switching tabs back and forth with
-     *  no real change in between is a no-op rather than a wasted network round trip. */
+    // Pick up remote submissions on re-entry after five minutes, without blocking the UI.
     fun refreshIfNeeded() {
-        if (stateCache.needsRefresh) {
-            stateCache.needsRefresh = false
-            refresh()
-        }
+        if (stateCache.shouldRefresh(loadedAt, android.os.SystemClock.elapsedRealtime())) refresh()
     }
 
     fun refresh() {
-        val userId = authRepository.currentUserId() ?: return
-        viewModelScope.launch {
-            // Only show the full-screen skeleton when there's nothing on screen yet — once we
-            // have cached data to show, a refresh (e.g. pull-to-retry) should update in place.
-            val showSkeleton = _uiState.value.let { it.recentSubmissions.isEmpty() && it.totalQuizzes == 0 && it.totalQuestions == 0 }
+        val userId = userId ?: return
+        if (refreshJob?.isActive == true || authRepository.currentUserId() != userId) return
+        if (stateCache.needsRefresh) stateCache.lastState = null
+        stateCache.needsRefresh = false
+        refreshJob = viewModelScope.launch {
+            val showSkeleton = loadedAt == null && _uiState.value.isLoading
             _uiState.value = _uiState.value.copy(isLoading = showSkeleton, errorMessage = null)
 
             val profileResult = authRepository.getCurrentProfile()
@@ -169,10 +175,8 @@ class DashboardViewModel @Inject constructor(
             val responsesResult = quizRepository.getResponsesForUser(userId)
             val questionsResult = questionRepository.getQuestionsForUser(userId)
             val saleDaysResult = saleDayRepository.getSaleDays()
-            // Best-effort, same as responses below: a hiccup fetching either of these shouldn't
-            // block the rest of the Dashboard from loading, so both just fall back to 0 on error.
+            // Keep the rest of the dashboard available if the report count fails.
             val reportedCountResult = reportedQuestionsRepository.getPendingCount(userId)
-            val learnersResult = learnersRepository.getLearners(userId)
 
             if (quizzesResult is AppResult.Error) {
                 _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = quizzesResult.message)
@@ -192,7 +196,6 @@ class DashboardViewModel @Inject constructor(
                 .orEmpty()
             totalQuestions = questions.size
             reportedQuestionsCount = (reportedCountResult as? AppResult.Success)?.data ?: 0
-            learnersCount = (learnersResult as? AppResult.Success)?.data?.size ?: 0
             creatorName = when (profileResult) {
                 is AppResult.Success -> profileResult.data.name
                 is AppResult.Error -> ""
@@ -208,6 +211,7 @@ class DashboardViewModel @Inject constructor(
             }
 
             val partialError = (responsesResult as? AppResult.Error)?.message
+            loadedAt = if (partialError == null) android.os.SystemClock.elapsedRealtime() else null
             applyRange(_uiState.value.selectedRange, partialErrorMessage = partialError)
         }
     }
@@ -229,6 +233,8 @@ class DashboardViewModel @Inject constructor(
     }
 
     private fun applyRange(range: DashboardDateRange, partialErrorMessage: String? = null) {
+        val now = Clock.System.now()
+        val cutoff = range.days?.let { now - it.days }
         val completed = if (range == DashboardDateRange.CUSTOM) {
             val start = _uiState.value.customRangeStart
             val end = _uiState.value.customRangeEnd
@@ -238,7 +244,6 @@ class DashboardViewModel @Inject constructor(
                 allCompletedResponses
             }
         } else {
-            val cutoff: Instant? = range.days?.let { Clock.System.now() - it.days }
             if (cutoff == null) {
                 allCompletedResponses
             } else {
@@ -262,7 +267,15 @@ class DashboardViewModel @Inject constructor(
                 .sortedByDescending { it.completedAt }
         }
 
+        val custom = range == DashboardDateRange.CUSTOM
+        val weekStart = now - 7.days
         val newState = _uiState.value.copy(
+            weeklyResponses = allCompletedResponses.count { it.completedAt != null && it.completedAt >= weekStart },
+            activity = activityBuckets(
+                completed,
+                if (custom) _uiState.value.customRangeStart else cutoff,
+                if (custom) _uiState.value.customRangeEnd?.minus(1.days) ?: now else now
+            ),
             isLoading = false,
             errorMessage = partialErrorMessage,
             creatorName = creatorName,
@@ -272,7 +285,6 @@ class DashboardViewModel @Inject constructor(
             totalResponses = completed.size,
             averageScorePercent = averageScore,
             reportedQuestionsCount = reportedQuestionsCount,
-            learnersCount = learnersCount,
             recentSubmissions = submissions,
             quizzes = allQuizzes,
             quizTitleById = allQuizzes.associate { it.id to it.title },
@@ -280,11 +292,14 @@ class DashboardViewModel @Inject constructor(
             recentQuizQuestionCounts = recentQuizQuestionCounts,
             activeSale = activeSale,
             trialStatus = trialStatus,
-            featureTourBannerDismissed = stateCache.featureTourBannerDismissedThisSession ||
+            featureTourBannerDismissed = _uiState.value.featureTourBannerDismissed || stateCache.featureTourBannerDismissedThisSession ||
                 featureTourBannerDismissCount >= FeatureTourBannerPrefs.PERMANENT_DISMISS_THRESHOLD
         )
         _uiState.value = newState
-        if (partialErrorMessage == null) stateCache.lastState = newState
+        val timestamp = loadedAt ?: return
+        if (userId != null && authRepository.currentUserId() == userId) {
+            stateCache.lastState = DashboardSnapshot(userId, newState, allCompletedResponses, timestamp)
+        }
     }
 
     /**

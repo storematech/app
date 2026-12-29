@@ -51,10 +51,6 @@ class AuthRepository @Inject constructor(
 
     fun currentUserEmail(): String? = supabase.auth.currentUserOrNull()?.email
 
-    suspend fun awaitSessionRestore() {
-        runCatching { supabase.auth.awaitInitialization() }
-    }
-
     /** Powers the email-first auth screen: whether to prompt for a password (sign in) or a new one (sign up). */
     suspend fun checkEmailExists(email: String): AppResult<Boolean> = safeCall {
         val response = supabase.functions.invoke("check-email-exists") {

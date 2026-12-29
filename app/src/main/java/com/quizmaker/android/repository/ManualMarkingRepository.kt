@@ -31,11 +31,7 @@ class ManualMarkingRepository @Inject constructor(
             is AppResult.Success -> result.data
             is AppResult.Error -> error(result.message)
         }
-        // Widened from FREE_TEXT-only: FILL_IN_BLANK answers can't be auto-graded either (only
-        // SINGLE_CHOICE/MULTI_CHOICE grade themselves via options[].isCorrect), and previously never
-        // surfaced here at all — a confirmed dead end for any quiz relying on that question type,
-        // including scanned OMR papers (see OmrRepository), where a fill-in-the-blank question always
-        // has no bubbles and needs the exact same manual-marking flow as a Free Text one.
+        // Fill-in-the-blank and free-text answers both require teacher review here.
         val gradedFreeText = questions.filter {
             (it.type == QuestionType.FREE_TEXT || it.type == QuestionType.FILL_IN_BLANK) && !it.isUngraded
         }

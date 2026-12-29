@@ -1,51 +1,32 @@
 package com.quizmaker.android.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.quizmaker.android.core.prefs.AppThemeMode
-import com.quizmaker.android.core.theme.AppBackground
-import com.quizmaker.android.core.theme.BrandIndigo
-import com.quizmaker.android.core.theme.PoppinsFamily
-import com.quizmaker.android.core.theme.SurfaceWhite
-import com.quizmaker.android.core.theme.TextPrimary
-import com.quizmaker.android.core.theme.TextSecondary
-import com.quizmaker.android.ui.common.BlurBehindDialog
-import com.quizmaker.android.ui.common.elevatedSurface
+import com.quizmaker.android.core.theme.*
+import com.quizmaker.android.ui.common.*
 import com.quizmaker.android.ui.more.ThemeViewModel
 
 /**
@@ -61,68 +42,75 @@ fun SettingsScreen(
     themeViewModel: ThemeViewModel = hiltViewModel()
 ) {
     val themeMode by themeViewModel.themeMode.collectAsState()
-    var showThemePicker by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val feedback = remember(context) { context.interactionFeedbackPreferences() }
+    var hapticsEnabled by remember(feedback) { mutableStateOf(feedback.getBoolean(HAPTIC_FEEDBACK, true)) }
+    var soundsEnabled by remember(feedback) { mutableStateOf(feedback.getBoolean(COMPLETION_SOUNDS, false)) }
 
     Scaffold(
         containerColor = AppBackground,
         topBar = {
-            TopAppBar(
-                title = { Text("Settings", fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
+            FeatureBar("Settings", onNavigateBack)
         }
     ) { padding ->
-        Column(modifier = Modifier.padding(padding).padding(20.dp)) {
-            Column(
-                modifier = Modifier.fillMaxWidth().elevatedSurface(shape = RoundedCornerShape(20.dp))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showThemePicker = true }
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.DarkMode, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(16.dp))
-                    Text("Theme", color = TextPrimary, fontWeight = FontWeight.Medium, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                    Text(themeMode.label(), color = TextSecondary, fontSize = 14.sp)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextSecondary)
+        Column(modifier = Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(20.dp)) {
+            FeatureSection("Appearance")
+            Text("Choose a theme for this device.", color = TextSecondary, fontSize = 14.sp)
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppThemeMode.entries.forEach { mode ->
+                    val selected = themeMode == mode
+                    Surface(modifier = Modifier.weight(1f).selectable(selected, role = Role.RadioButton,
+                        onClick = { themeViewModel.setThemeMode(mode) }),
+                        shape = RoundedCornerShape(16.dp), color = SurfaceWhite,
+                        border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else BorderGray)) {
+                        Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            ThemePreview(mode)
+                            Text(if (mode == AppThemeMode.SYSTEM) "System" else mode.label(),
+                                Modifier.padding(vertical = 6.dp), fontSize = 14.sp, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                            RadioButton(selected, onClick = null)
+                        }
+                    }
                 }
             }
-
-            Spacer(Modifier.height(20.dp))
-
-            Column(
-                modifier = Modifier.fillMaxWidth().elevatedSurface(shape = RoundedCornerShape(20.dp))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenReportDesign)
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Article, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(16.dp))
-                    Text("Report Design", color = TextPrimary, fontWeight = FontWeight.Medium, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextSecondary)
+            Spacer(Modifier.height(14.dp))
+            FeatureSection("Reports")
+            Row(Modifier.fillMaxWidth().elevatedSurface(elevation = 3.dp).clickable(onClick = onOpenReportDesign)
+                .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                FeatureIcon(Icons.AutoMirrored.Filled.Article)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text("Report design", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Customize how your reports look", color = TextSecondary, fontSize = 13.sp)
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = TextSecondary)
+            }
+            Spacer(Modifier.height(14.dp))
+            FeatureSection("Sound and touch")
+            Column(Modifier.fillMaxWidth().elevatedSurface(elevation = 3.dp)) {
+                FeedbackToggle(Icons.Default.Vibration, "Haptic feedback", "Gentle vibration for key actions", hapticsEnabled) {
+                    hapticsEnabled = it
+                    feedback.edit().putBoolean(HAPTIC_FEEDBACK, it).apply()
+                }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                FeedbackToggle(Icons.Default.VolumeUp, "Completion sounds", "Play a short sound when an action succeeds", soundsEnabled) {
+                    soundsEnabled = it
+                    feedback.edit().putBoolean(COMPLETION_SOUNDS, it).apply()
                 }
             }
         }
     }
+}
 
-    if (showThemePicker) {
-        ThemePickerDialog(
-            currentMode = themeMode,
-            onSelect = { themeViewModel.setThemeMode(it) },
-            onDismiss = { showThemePicker = false }
-        )
+@Composable
+private fun FeedbackToggle(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        FeatureIcon(icon)
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text(title, color = TextPrimary, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+            Text(subtitle, color = TextSecondary, fontSize = 13.sp)
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -133,39 +121,24 @@ private fun AppThemeMode.label(): String = when (this) {
 }
 
 @Composable
-private fun ThemePickerDialog(currentMode: AppThemeMode, onSelect: (AppThemeMode) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SurfaceWhite,
-        title = { BlurBehindDialog(); Text("Theme", color = TextPrimary, fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
-        text = {
-            Column {
-                AppThemeMode.entries.forEach { mode ->
-                    ThemeModeRow(label = mode.label(), selected = currentMode == mode, onClick = { onSelect(mode) })
+private fun ThemePreview(mode: AppThemeMode) {
+    val dark = Color(0xFF162439)
+    val light = Color(0xFFE9F0FF)
+    Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(10.dp))) {
+        val halves = when (mode) {
+            AppThemeMode.LIGHT -> listOf(light)
+            AppThemeMode.DARK -> listOf(dark)
+            AppThemeMode.SYSTEM -> listOf(light, dark)
+        }
+        halves.forEach { background ->
+            Column(Modifier.weight(1f).fillMaxHeight().background(background).padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.fillMaxWidth().height(19.dp).background(BrandIndigo, RoundedCornerShape(5.dp)))
+                repeat(2) {
+                    Box(Modifier.fillMaxWidth().height(10.dp).background(
+                        if (background == light) Color.White else Color(0xFF415371), RoundedCornerShape(3.dp)))
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done", color = BrandIndigo, fontWeight = FontWeight.Bold) }
         }
-    )
-}
-
-@Composable
-private fun ThemeModeRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RadioButton(
-            selected = selected,
-            onClick = onClick,
-            colors = RadioButtonDefaults.colors(selectedColor = BrandIndigo, unselectedColor = TextSecondary)
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(label, color = TextPrimary, fontSize = 15.sp)
     }
 }

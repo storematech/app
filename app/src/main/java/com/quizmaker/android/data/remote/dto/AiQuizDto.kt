@@ -8,6 +8,8 @@ data class GenerateQuizAiRequest(
     val prompt: String,
     val questionCount: Int,
     val pdfBase64: String? = null,
+    val documentText: String? = null,
+    val includeFigures: Boolean = false,
     val images: List<GenerateQuizAiImageInput>? = null
 )
 
@@ -27,12 +29,14 @@ data class GenerateQuizAiImageInput(val mimeType: String, val data: String)
 data class GenerateQuizAiOptionDto(val text: String, val isCorrect: Boolean = false)
 
 @Serializable
-data class GenerateQuizAiQuestionDto(val text: String, val options: List<GenerateQuizAiOptionDto>)
+data class GenerateQuizAiQuestionDto(val text: String, val options: List<GenerateQuizAiOptionDto>,
+    val figure: kotlinx.serialization.json.JsonObject? = null)
 
 @Serializable
 data class GenerateQuizAiResponse(
     val success: Boolean,
     val quizTitle: String? = null,
+    val quizDescription: String? = null,
     val questions: List<GenerateQuizAiQuestionDto>? = null,
     val error: String? = null
 )

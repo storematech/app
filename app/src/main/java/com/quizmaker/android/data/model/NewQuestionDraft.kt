@@ -13,8 +13,7 @@ data class NewQuestionDraft(
      *  QuestionEditSheet's "Enable Negative Marking" switch, which is what actually toggles this. */
     val negativePoints: Double = 0.0,
     val difficulty: QuestionDifficulty = QuestionDifficulty.MEDIUM,
-    // Carried through from the source question when editing (no UI for these yet), so saving
-    // an edit doesn't silently wipe them. Null id means "creating a new question".
+    // A null id identifies a new question.
     val editingQuestionId: String? = null,
     val tags: List<String> = emptyList(),
     val explanation: String? = null,
@@ -22,7 +21,8 @@ data class NewQuestionDraft(
      *  "Ungraded" checkbox. A free-text question left *unchecked* here needs a human to manually
      *  award points after submission (see ManualMarkingScreen), since free text can't be
      *  auto-graded. */
-    val isUngraded: Boolean = false
+    val isUngraded: Boolean = false,
+    val image: QuestionImage? = null
 )
 
 /** Populates a draft for editing an existing question — used by both Question Bank and Revision. */
@@ -51,8 +51,15 @@ fun Question.toDraft(): NewQuestionDraft {
         negativePoints = negativePoints,
         difficulty = difficulty ?: QuestionDifficulty.MEDIUM,
         editingQuestionId = id,
+        image = imageUrl?.takeIf { it.isNotBlank() }?.let { QuestionImage.Saved(it) },
         tags = tags,
         explanation = explanation,
         isUngraded = isUngraded
     )
+}
+
+/** Only a newly picked photo needs uploading. Null means there is no attachment. */
+sealed interface QuestionImage {
+    data class Saved(val url: String) : QuestionImage
+    data class Picked(val uri: String) : QuestionImage
 }

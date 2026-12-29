@@ -1,10 +1,11 @@
 package com.quizmaker.android.ui.learners
 
+import com.quizmaker.android.ui.common.YunoAlertButton
+import com.quizmaker.android.ui.common.YunoAlertDialog
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,7 +26,7 @@ fun CreateGroupDialog(isSaving: Boolean, onDismiss: () -> Unit, onCreate: (name:
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
 
-    AlertDialog(
+    YunoAlertDialog(
         onDismissRequest = onDismiss,
         title = { BlurBehindDialog(); Text("Create Group/Batch") },
         text = {
@@ -48,8 +49,8 @@ fun CreateGroupDialog(isSaving: Boolean, onDismiss: () -> Unit, onCreate: (name:
             }
         },
         confirmButton = {
-            TextButton(enabled = !isSaving, onClick = { onCreate(name, description) }) {
-                Text(if (isSaving) "Creating…" else "Create", color = BrandIndigo, fontWeight = FontWeight.Bold)
+            YunoAlertButton(enabled = !isSaving, onClick = { onCreate(name, description) }) {
+                Text(if (isSaving) "Creating…" else "Create", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

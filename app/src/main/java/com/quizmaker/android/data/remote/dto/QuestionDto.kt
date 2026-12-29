@@ -2,9 +2,13 @@ package com.quizmaker.android.data.remote.dto
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.JsonIgnoreUnknownKeys
 
 /** Row shape of the `questions` table. */
 @Serializable
+@OptIn(ExperimentalSerializationApi::class)
+@JsonIgnoreUnknownKeys
 data class QuestionDto(
     val id: String,
     val text: String,
@@ -19,6 +23,7 @@ data class QuestionDto(
     val tags: List<String>? = null,
     val answer: String? = null,
     @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("show_answer_immediately") val showAnswerImmediately: Boolean? = null,
     @SerialName("is_ungraded") val isUngraded: Boolean? = null,
     // Only populated when selected via a join, e.g. questions(...options(*)) or quiz_questions!inner(questions(...)).
     val options: List<OptionDto>? = null
@@ -42,6 +47,8 @@ data class QuestionInsertDto(
 
 /** Row shape of the `options` table. */
 @Serializable
+@OptIn(ExperimentalSerializationApi::class)
+@JsonIgnoreUnknownKeys
 data class OptionDto(
     val id: String,
     @SerialName("question_id") val questionId: String? = null,

@@ -105,6 +105,15 @@ interface ToolConfig {
 }
 
 const TOOL_CONFIGS: Record<string, ToolConfig> = {
+  paid_test_claims: {
+    parentTable: "paid_test_series",
+    parentIdColumn: "series_id",
+    parentTitleColumn: "title",
+    buildMessage: (_record, title) => ({
+      title: "Payment proof received",
+      body: `Open Paid tests to review payment for ${title} within 24 hours.`,
+    }),
+  },
   poll_votes: {
     parentTable: "polls",
     parentIdColumn: "poll_id",
@@ -173,6 +182,8 @@ Deno.serve(async (req) => {
     const payload = await req.json().catch(() => null);
     const table = payload?.table as string | undefined;
     const record = payload?.record as Row | undefined;
+    if (table === "paid_test_claims" && req.headers.get("Authorization") !== "Bearer " + serviceRoleKey)
+      return jsonResponse({ success: false }, 403);
     const config = table ? TOOL_CONFIGS[table] : undefined;
     if (!record || !config) {
       return jsonResponse({ success: true, sent: false, reason: "unrecognized table" });

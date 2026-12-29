@@ -69,6 +69,7 @@ class ClassDashboardViewModel @Inject constructor(
     init {
         refresh()
         loadClassAiSummary()
+        if (savedStateHandle.remove<String>("linkQuizzes") == "true") openLinkSheet()
     }
 
     fun refresh() {

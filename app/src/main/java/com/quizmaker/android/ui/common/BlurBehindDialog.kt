@@ -35,7 +35,7 @@ import androidx.compose.ui.window.DialogWindowProvider
  * untouched, which is what a silent no-op looked like before this fallback existed.
  */
 @Composable
-fun BlurBehindDialog(radius: Dp = 24.dp) {
+fun BlurBehindDialog(radius: Dp = 24.dp, blurEntireBackground: Boolean = false) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val view = LocalView.current
     val density = LocalDensity.current
@@ -48,6 +48,11 @@ fun BlurBehindDialog(radius: Dp = 24.dp) {
             return@SideEffect
         }
         val radiusPx = with(density) { radius.toPx() }.toInt().coerceAtLeast(1)
-        window.setBackgroundBlurRadius(radiusPx)
+        if (blurEntireBackground) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            window.attributes = window.attributes.apply { blurBehindRadius = radiusPx }
+        } else {
+            window.setBackgroundBlurRadius(radiusPx)
+        }
     }
 }

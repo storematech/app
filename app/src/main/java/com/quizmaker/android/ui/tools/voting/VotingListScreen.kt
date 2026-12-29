@@ -1,5 +1,7 @@
 package com.quizmaker.android.ui.tools.voting
 
+import com.quizmaker.android.ui.common.YunoAlertButton
+import com.quizmaker.android.ui.common.YunoAlertDialog
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -43,7 +45,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -211,12 +212,13 @@ fun VotingListScreen(
     }
 
     campaignPendingDelete?.let { campaign ->
-        AlertDialog(
+        YunoAlertDialog(
+            warning = true,
             onDismissRequest = { campaignPendingDelete = null },
             title = { BlurBehindDialog(); Text("Delete \"${campaign.title}\"?") },
             text = { Text("This permanently deletes the campaign and all of its ballots.") },
             confirmButton = {
-                TextButton(onClick = {
+                YunoAlertButton(onClick = {
                     viewModel.deleteCampaign(campaign.id)
                     campaignPendingDelete = null
                 }) { Text("Delete") }

@@ -2,6 +2,8 @@ package com.quizmaker.android.ui.auth
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -10,28 +12,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Person
@@ -39,8 +33,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,35 +45,33 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.quizmaker.android.R
 import com.quizmaker.android.core.theme.BorderGray
 import com.quizmaker.android.core.theme.BrandIndigo
-import com.quizmaker.android.core.theme.BrandIndigoDark
 import com.quizmaker.android.core.theme.PoppinsFamily
-import com.quizmaker.android.core.theme.SuccessGreen
 import com.quizmaker.android.core.theme.SurfaceWhite
 import com.quizmaker.android.core.theme.TextPrimary
 import com.quizmaker.android.core.theme.TextSecondary
 import com.quizmaker.android.ui.common.ErrorBanner
-import com.quizmaker.android.ui.common.GradientButton
-import com.quizmaker.android.ui.common.OnboardingStepIndicator
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -103,128 +96,87 @@ fun LoginScreen(
         }
     }
 
-    // Status bar icon color (white, for this screen's full-bleed gradient hero) is owned
-    // centrally by NavGraph.kt now, based on which route is current — not per-screen.
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(BrandIndigoDark, BrandIndigo)))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(top = 28.dp, bottom = 20.dp, start = 28.dp, end = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(
-                modifier = Modifier.size(64.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("Y", color = Color.White, fontFamily = PoppinsFamily, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp)
-            }
-            Spacer(Modifier.height(14.dp))
-            Text("Yuno LMS", color = Color.White, fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 24.sp)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                subtitleFor(uiState.step, uiState.signUpSucceeded),
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center
-            )
+    val (title, icon) = when (uiState.step) {
+        AuthStep.EMAIL -> "Welcome to YunoLMS" to Icons.Default.School
+        AuthStep.SIGN_IN -> "Welcome back" to Icons.Default.Lock
+        AuthStep.SIGN_UP -> if (uiState.signUpSucceeded) "Check your inbox" to Icons.Default.MarkEmailRead
+            else "Create your account" to Icons.Default.PersonAdd
+    }
+    AuthLayout(title, icon, step = if (uiState.step == AuthStep.SIGN_UP) 1 else null) {
+        uiState.errorMessage?.let { message ->
+            ErrorBanner(message = message, onDismiss = viewModel::clearError)
+            Spacer(Modifier.height(16.dp))
         }
 
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                .background(SurfaceWhite)
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 28.dp, vertical = 32.dp)
-        ) {
-            uiState.errorMessage?.let { message ->
-                ErrorBanner(message = message, onDismiss = viewModel::clearError)
-                Spacer(Modifier.height(16.dp))
-            }
-
-            AnimatedContent(
-                targetState = uiState.step,
-                transitionSpec = {
-                    val forward = targetState != AuthStep.EMAIL
-                    (slideInHorizontally(tween(220)) { if (forward) it / 3 else -it / 3 })
-                        .togetherWith(slideOutHorizontally(tween(220)) { if (forward) -it / 3 else it / 3 })
-                },
-                label = "auth-step"
-            ) { step ->
-                when (step) {
-                    AuthStep.EMAIL -> EmailStep(
-                        isChecking = uiState.isCheckingEmail,
-                        isGoogleLoading = uiState.isGooglePickerLoading || uiState.isGoogleLoading,
-                        onContinue = viewModel::continueWithEmail,
-                        onGoogleSignIn = ::onGoogleSignInClick
-                    )
-                    AuthStep.SIGN_IN -> SignInStep(
-                        email = uiState.email,
-                        isLoading = uiState.isLoading,
-                        onChangeEmail = viewModel::changeEmail,
-                        onForgotPassword = onNavigateToForgotPassword,
-                        onSignIn = viewModel::signIn
-                    )
-                    AuthStep.SIGN_UP -> SignUpStep(
-                        email = uiState.email,
-                        isLoading = uiState.isLoading,
-                        succeeded = uiState.signUpSucceeded,
-                        onChangeEmail = viewModel::changeEmail,
-                        onCreateAccount = viewModel::signUp
-                    )
-                }
+        AnimatedContent(
+            targetState = uiState.step,
+            transitionSpec = {
+                val forward = targetState != AuthStep.EMAIL
+                (fadeIn(tween(200)) + slideInHorizontally(tween(220)) { if (forward) it / 6 else -it / 6 })
+                    .togetherWith(fadeOut(tween(110)) + slideOutHorizontally(tween(180)) { if (forward) -it / 6 else it / 6 })
+            },
+            label = "auth-step"
+        ) { step ->
+            when (step) {
+                AuthStep.EMAIL -> EmailStep(
+                    initialEmail = uiState.email,
+                    isChecking = uiState.isCheckingEmail,
+                    isGoogleLoading = uiState.isGooglePickerLoading || uiState.isGoogleLoading,
+                    onContinue = viewModel::continueWithEmail,
+                    onGoogleSignIn = ::onGoogleSignInClick
+                )
+                AuthStep.SIGN_IN -> SignInStep(
+                    email = uiState.email,
+                    isLoading = uiState.isLoading,
+                    onChangeEmail = viewModel::changeEmail,
+                    onForgotPassword = onNavigateToForgotPassword,
+                    onSignIn = viewModel::signIn
+                )
+                AuthStep.SIGN_UP -> SignUpStep(
+                    email = uiState.email,
+                    isLoading = uiState.isLoading,
+                    succeeded = uiState.signUpSucceeded,
+                    onChangeEmail = viewModel::changeEmail,
+                    onCreateAccount = viewModel::signUp
+                )
             }
         }
     }
 }
 
-private fun subtitleFor(step: AuthStep, signUpSucceeded: Boolean): String = when {
-    step == AuthStep.SIGN_UP && signUpSucceeded -> "You're almost there"
-    step == AuthStep.SIGN_IN -> "Welcome back"
-    step == AuthStep.SIGN_UP -> "Let's set up your account"
-    else -> "Everything you need to run great assessments"
-}
-
 @Composable
 private fun EmailStep(
+    initialEmail: String,
     isChecking: Boolean,
     isGoogleLoading: Boolean,
     onContinue: (String) -> Unit,
     onGoogleSignIn: () -> Unit
 ) {
-    var email by remember { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf(initialEmail) }
 
     Column {
-        Text("Sign in or create an account", color = TextPrimary, fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-        Spacer(Modifier.height(6.dp))
-        Text("Enter your email to get started", color = TextSecondary, fontSize = 13.sp)
-        Spacer(Modifier.height(24.dp))
-
+        Text("Get started", color = TextPrimary, fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+        Text("Use your email to sign in or create an account.", Modifier.padding(top = 4.dp, bottom = 20.dp),
+            color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp)
         OutlinedTextField(
             value = email,
             onValueChange = { email = it },
-            label = { Text("Email") },
+            label = { Text("Email address") },
+            leadingIcon = { Icon(Icons.Default.Email, null) },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (!isChecking && !isGoogleLoading) onContinue(email) }),
             shape = RoundedCornerShape(14.dp),
-            colors = premiumFieldColors(),
+            colors = authFieldColors(),
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(24.dp))
 
-        GradientButton(
+        AuthButton(
             text = "Continue",
             onClick = { onContinue(email) },
             loading = isChecking,
+            enabled = !isGoogleLoading,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -232,7 +184,7 @@ private fun EmailStep(
         OrDivider()
         Spacer(Modifier.height(20.dp))
 
-        GoogleSignInButton(loading = isGoogleLoading, onClick = onGoogleSignIn)
+        GoogleSignInButton(loading = isGoogleLoading, onClick = onGoogleSignIn, enabled = !isChecking)
     }
 }
 
@@ -247,15 +199,15 @@ private fun OrDivider() {
 
 /** Not Firebase — Android's native Credential Manager account picker, see GoogleAuth.kt. */
 @Composable
-private fun GoogleSignInButton(loading: Boolean, onClick: () -> Unit) {
+private fun GoogleSignInButton(loading: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .heightIn(min = 54.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(SurfaceWhite)
             .border(1.dp, BorderGray, RoundedCornerShape(14.dp))
-            .clickable(enabled = !loading, onClick = onClick),
+            .clickable(enabled = enabled && !loading, onClick = onClick).padding(10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -286,29 +238,20 @@ private fun SignInStep(
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     Column {
-        Text("Welcome back", color = TextPrimary, fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-        Spacer(Modifier.height(6.dp))
+        Text("Sign in with your password", color = TextPrimary, fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+        Spacer(Modifier.height(14.dp))
         EmailChip(email = email, onChangeEmail = onChangeEmail)
         Spacer(Modifier.height(20.dp))
 
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text("Password") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            shape = RoundedCornerShape(14.dp),
-            colors = premiumFieldColors(),
-            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
-        )
+        AuthPassword(password, { password = it }, Modifier.focusRequester(focusRequester),
+            onDone = { if (!isLoading) onSignIn(password) })
         Spacer(Modifier.height(6.dp))
         TextButton(onClick = onForgotPassword, modifier = Modifier.align(Alignment.End)) {
-            Text("Forgot password?", color = BrandIndigo, fontSize = 13.sp)
+            Text("Forgot password?", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp)
         }
 
         Spacer(Modifier.height(14.dp))
-        GradientButton(
+        AuthButton(
             text = "Sign In",
             onClick = { onSignIn(password) },
             loading = isLoading,
@@ -327,15 +270,6 @@ private fun SignUpStep(
 ) {
     if (succeeded) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier.size(56.dp).clip(CircleShape).background(SuccessGreen.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.MarkEmailRead, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(30.dp))
-            }
-            Spacer(Modifier.height(16.dp))
-            Text("Check your inbox", color = TextPrimary, fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Spacer(Modifier.height(8.dp))
             Text(
                 "We've sent a confirmation link to $email. Verify your email, then come back and sign in.",
                 color = TextSecondary,
@@ -343,7 +277,7 @@ private fun SignUpStep(
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(24.dp))
-            GradientButton(text = "Back to sign in", onClick = onChangeEmail, modifier = Modifier.fillMaxWidth())
+            AuthButton(text = "Back to sign in", onClick = onChangeEmail, modifier = Modifier.fillMaxWidth())
         }
         return
     }
@@ -354,13 +288,8 @@ private fun SignUpStep(
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     Column {
-        // Step 1 of the new-account sequence: Create Account -> Phone -> Notifications (then
-        // straight into the app — no separate "trial started" screen), so a brand-new signup can
-        // see up front that the sequence is short and bounded.
-        OnboardingStepIndicator(currentStep = 1, totalSteps = 3)
+        Text("Account details", color = TextPrimary, fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
         Spacer(Modifier.height(12.dp))
-        Text("Create your account", color = TextPrimary, fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-        Spacer(Modifier.height(6.dp))
         EmailChip(email = email, onChangeEmail = onChangeEmail)
         Spacer(Modifier.height(20.dp))
 
@@ -368,29 +297,19 @@ private fun SignUpStep(
             value = name,
             onValueChange = { name = it },
             label = { Text("Full name") },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             singleLine = true,
             leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
             shape = RoundedCornerShape(14.dp),
-            colors = premiumFieldColors(),
+            colors = authFieldColors(),
             modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
         )
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text("Create a password") },
-            supportingText = { Text("At least 6 characters") },
-            singleLine = true,
-            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            shape = RoundedCornerShape(14.dp),
-            colors = premiumFieldColors(),
-            modifier = Modifier.fillMaxWidth()
-        )
+        AuthPassword(password, { password = it }, creating = true,
+            onDone = { if (!isLoading) onCreateAccount(name, password) })
         Spacer(Modifier.height(20.dp))
 
-        GradientButton(
+        AuthButton(
             text = "Create Account",
             onClick = { onCreateAccount(name, password) },
             loading = isLoading,
@@ -401,30 +320,38 @@ private fun SignUpStep(
 
 @Composable
 private fun EmailChip(email: String, onChangeEmail: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(BrandIndigo.copy(alpha = 0.08f))
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = BrandIndigo, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(email, color = TextPrimary, fontSize = 13.sp, maxLines = 1)
-        Spacer(Modifier.width(8.dp))
-        Text(
-            "Change",
-            color = BrandIndigo,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-            modifier = Modifier.clickable(onClick = onChangeEmail)
-        )
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+        .background(BrandIndigo.copy(alpha = .09f)).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Default.Email, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        Text(email, Modifier.weight(1f).padding(start = 8.dp), color = TextPrimary,
+            fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        TextButton(onClick = onChangeEmail) { Text("Change") }
     }
 }
 
 @Composable
-private fun premiumFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = BrandIndigo,
-    focusedLabelColor = BrandIndigo,
-    cursorColor = BrandIndigo
-)
+private fun AuthPassword(password: String, update: (String) -> Unit, modifier: Modifier = Modifier,
+    creating: Boolean = false, onDone: () -> Unit) {
+    var visible by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = password,
+        onValueChange = update,
+        label = { Text(if (creating) "Create a password" else "Password") },
+        supportingText = if (creating) { { Text("At least 6 characters") } } else null,
+        singleLine = true,
+        leadingIcon = { Icon(Icons.Default.Lock, null) },
+        trailingIcon = {
+            IconButton({ visible = !visible }) {
+                Icon(if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    if (visible) "Hide password" else "Show password")
+            }
+        },
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        shape = RoundedCornerShape(14.dp),
+        colors = authFieldColors(),
+        modifier = modifier.fillMaxWidth()
+    )
+}

@@ -5,10 +5,13 @@ import kotlinx.serialization.Serializable
 /** Request/response shapes for the `generate-full-test` Supabase Edge Function's two phases. */
 
 @Serializable
-data class FullTestResearchRequest(val phase: String = "research", val examName: String)
+data class FullTestResearchRequest(val phase: String = "research", val examName: String, val countryCode: String)
 
 @Serializable
-data class FullTestGenerateRequest(val phase: String = "generate", val examName: String, val config: FullTestGenerateConfigDto)
+data class FullTestDiscoverRequest(val phase: String = "discover", val countryCode: String)
+
+@Serializable
+data class FullTestGenerateRequest(val phase: String = "generate", val examName: String, val countryCode: String, val config: FullTestGenerateConfigDto)
 
 @Serializable
 data class FullTestGenerateConfigDto(
@@ -35,6 +38,7 @@ data class FullTestNegativeMarkingDto(val enabled: Boolean, val correctMarks: Do
 data class FullTestResponse(
     val success: Boolean,
     val error: String? = null,
+    val suggestions: List<FullTestSuggestionDto> = emptyList(),
     // Research phase
     val exam: FullTestExamPatternDto? = null,
     // Generate phase
@@ -42,6 +46,9 @@ data class FullTestResponse(
     val questions: List<FullTestGeneratedQuestionDto>? = null,
     val failedChapters: List<String>? = null
 )
+
+@Serializable
+data class FullTestSuggestionDto(val name: String, val category: String)
 
 @Serializable
 data class FullTestExamPatternDto(

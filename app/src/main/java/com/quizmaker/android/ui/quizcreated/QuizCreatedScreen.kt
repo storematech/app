@@ -1,108 +1,102 @@
 package com.quizmaker.android.ui.quizcreated
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
+import com.quizmaker.android.ui.common.FeatureBackdrop
+import com.quizmaker.android.ui.common.elevatedSurface
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.Print
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.quizmaker.android.core.alert.AlertBus
 import com.quizmaker.android.core.theme.AppBackground
 import com.quizmaker.android.core.theme.BorderGray
-import com.quizmaker.android.core.theme.BrandIndigo
 import com.quizmaker.android.core.theme.PoppinsFamily
 import com.quizmaker.android.core.theme.TextPrimary
 import com.quizmaker.android.core.theme.TextSecondary
-import com.quizmaker.android.data.model.Question
 import com.quizmaker.android.data.model.Quiz
 import com.quizmaker.android.ui.common.ErrorBanner
-import com.quizmaker.android.ui.common.GradientButton
 import com.quizmaker.android.ui.common.LoadingCrossfade
 import com.quizmaker.android.ui.common.SuccessCheckmark
-import com.quizmaker.android.ui.common.elevatedSurface
-import com.quizmaker.android.util.MasterPaperMode
-import com.quizmaker.android.util.MasterPaperPdfExporter
-import com.quizmaker.android.util.PdfBranding
-import com.quizmaker.android.util.PdfPrinter
 import com.quizmaker.android.util.QrCodeGenerator
-import com.quizmaker.android.util.QrFlyerPdfExporter
 import kotlinx.coroutines.launch
 
-/**
- * Shown once, right after creating a brand-new quiz — a shareable "flyer" (QR + downloads +
- * Master Paper export), not the ongoing quiz-management screen (that's QuizDetailScreen, reached
- * later from the quiz list). Both Done and the hardware/gesture back button land on the Quizzes
- * tab — see NavGraph.kt.
- */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuizCreatedScreen(
-    onDone: () -> Unit,
+    onDashboard: () -> Unit,
     viewModel: QuizCreatedViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    BackHandler(onBack = onDone)
+    BackHandler(onBack = onDashboard)
 
     Scaffold(containerColor = AppBackground) { padding ->
         LoadingCrossfade(isLoading = uiState.isLoading, modifier = Modifier.padding(padding)) {
+            val quiz = uiState.quiz
+            val error = uiState.errorMessage
             when {
-                uiState.errorMessage != null -> Box(Modifier.fillMaxSize().padding(20.dp)) {
-                    ErrorBanner(message = uiState.errorMessage!!)
+                quiz != null -> QuizCreatedContent(quiz, onDashboard, viewModel::logShared)
+                error != null -> Column(
+                    modifier = Modifier.fillMaxSize().padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    ErrorBanner(message = error)
+                    OutlinedButton(onClick = onDashboard) { Text("Dashboard") }
                 }
-                uiState.quiz != null -> QuizCreatedContent(
-                    quiz = uiState.quiz!!,
-                    questions = uiState.questions,
-                    onDone = onDone,
-                    getPdfBranding = viewModel::getPdfBranding,
-                    onShared = viewModel::logShared
-                )
             }
         }
     }
@@ -111,189 +105,112 @@ fun QuizCreatedScreen(
 @Composable
 private fun QuizCreatedContent(
     quiz: Quiz,
-    questions: List<Question>,
-    onDone: () -> Unit,
-    getPdfBranding: suspend () -> PdfBranding,
+    onDashboard: () -> Unit,
     onShared: (String) -> Unit
 ) {
-    val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val qrBitmap = remember(quiz.shareUrl) { QrCodeGenerator.generate(quiz.shareUrl) }
+    val quizUrl = quiz.shareUrl
+    val context = LocalContext.current
+    val title = quiz.title.ifBlank { "Untitled quiz" }
+    var qr by remember(quizUrl) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(quizUrl) {
+        qr = withContext(Dispatchers.Default) { QrCodeGenerator.generate(quizUrl).asImageBitmap() }
+    }
 
-    fun exportMasterPaper(mode: MasterPaperMode) {
-        scope.launch {
-            val branding = getPdfBranding()
-            val intent = MasterPaperPdfExporter.export(context, quiz.title, questions, mode, branding)
-            context.startActivity(Intent.createChooser(intent, "Export"))
+    fun launch(intent: Intent, channel: String, failure: String) {
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            scope.launch { AlertBus.error(failure) }
+            return
+        } catch (_: SecurityException) {
+            scope.launch { AlertBus.error(failure) }
+            return
         }
+        onShared(channel)
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(Modifier.height(28.dp))
-        SuccessCheckmark(size = 84.dp)
-        Spacer(Modifier.height(16.dp))
-        Text("Quiz Created!", fontFamily = PoppinsFamily, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = TextPrimary)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            quiz.title.ifBlank { "Untitled quiz" },
-            color = TextSecondary,
-            fontSize = 14.sp,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(24.dp))
-
-        // QR code
-        Column(
-            modifier = Modifier.fillMaxWidth().elevatedSurface(shape = RoundedCornerShape(20.dp)).padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Image(
-                bitmap = qrBitmap.asImageBitmap(),
-                contentDescription = "QR code linking to this quiz",
-                modifier = Modifier
-                    .size(200.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(1.dp, BorderGray, RoundedCornerShape(16.dp))
-                    .padding(10.dp)
-            )
-            Spacer(Modifier.height(14.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, BorderGray, RoundedCornerShape(14.dp))
-                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    quiz.shareUrl,
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                LinkIconButton(icon = Icons.Default.ContentCopy, contentDescription = "Copy link") {
-                    onShared("copy")
-                    clipboardManager.setText(AnnotatedString(quiz.shareUrl))
-                }
-                LinkIconButton(icon = Icons.Default.OpenInBrowser, contentDescription = "Open in browser") {
-                    onShared("view")
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(quiz.shareUrl)))
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = {
-                        onShared("qr_code")
-                        val intent = QrCodeGenerator.sharePng(context, qrBitmap, quiz.title)
-                        context.startActivity(Intent.createChooser(intent, "Download QR Code"))
-                    },
-                    modifier = Modifier.weight(1f).height(46.dp)
-                ) {
-                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("QR Code")
-                }
-                OutlinedButton(
-                    onClick = {
-                        onShared("print")
-                        scope.launch {
-                            val branding = getPdfBranding()
-                            val file = QrFlyerPdfExporter.renderFile(context, quiz.title, quiz.shareUrl, qrBitmap, branding)
-                            PdfPrinter.print(context, quiz.title, file)
-                        }
-                    },
-                    modifier = Modifier.weight(1f).height(46.dp)
-                ) {
-                    Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Print")
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            GradientButton(
-                text = "Share Link",
-                leadingIcon = Icons.Default.Share,
-                onClick = {
-                    onShared("link")
-                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "Take my quiz \"${quiz.title}\": ${quiz.shareUrl}")
+        Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            FeatureBackdrop {
+                Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SuccessCheckmark(size = 54.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Quiz created!", fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold,
+                            fontSize = 23.sp, lineHeight = 30.sp, color = Color.White)
+                        Text(title, Modifier.padding(top = 4.dp), fontSize = 15.sp, color = Color.White)
                     }
-                    context.startActivity(Intent.createChooser(sendIntent, "Share quiz"))
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
+                }
+            }
+
+            Column(Modifier.fillMaxWidth().elevatedSurface(RoundedCornerShape(22.dp), elevation = 4.dp)
+                .padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Scan to open the quiz", fontFamily = PoppinsFamily, color = TextPrimary,
+                    fontWeight = FontWeight.SemiBold, fontSize = 17.sp, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(14.dp))
+                Surface(Modifier.widthIn(max = 210.dp).fillMaxWidth().aspectRatio(1f),
+                    shape = RoundedCornerShape(18.dp), color = Color.White, border = BorderStroke(1.dp, BorderGray)) {
+                    val bitmap = qr
+                    if (bitmap != null) {
+                        Image(bitmap, "QR code linking to this quiz", Modifier.fillMaxSize().padding(6.dp),
+                            filterQuality = FilterQuality.None)
+                    } else {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            androidx.compose.material3.CircularProgressIndicator()
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Surface(onClick = {
+                    clipboard.setText(AnnotatedString(quizUrl))
+                    onShared("copy")
+                    scope.launch { AlertBus.success("Link copied") }
+                }, shape = RoundedCornerShape(14.dp), color = AppBackground, border = BorderStroke(1.dp, BorderGray)) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(quizUrl, Modifier.weight(1f), fontSize = 13.sp, lineHeight = 18.sp, color = TextSecondary)
+                        Spacer(Modifier.width(10.dp))
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Default.ContentCopy, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                            Text("Copy link", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                val action = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                val shape = RoundedCornerShape(14.dp)
+                Button(onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, title)
+                        putExtra(Intent.EXTRA_TEXT, quizUrl)
+                    }
+                    launch(Intent.createChooser(send, "Share quiz"), "share", "Unable to share. Copy the quiz link instead.")
+                }, modifier = action, shape = shape) {
+                    Icon(Icons.Default.Share, null, Modifier.size(19.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Share quiz", fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = {
+                    // A generic VIEW intent can resolve back to our verified /take-quiz app link.
+                    val chrome = Intent(Intent.ACTION_VIEW, Uri.parse(quizUrl)).setPackage("com.android.chrome")
+                    launch(chrome, "view", "Chrome couldn’t open the quiz. Copy the link and paste it into your browser.")
+                }, modifier = action, shape = shape) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(19.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("View Quiz", fontWeight = FontWeight.SemiBold)
+                }
+            }
+            TextButton(onClick = onDashboard, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Icon(Icons.Default.Home, null, Modifier.size(19.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Back to dashboard")
+            }
         }
-
-        Spacer(Modifier.height(20.dp))
-
-        // Master Paper
-        Column(
-            modifier = Modifier.fillMaxWidth().elevatedSurface(shape = RoundedCornerShape(20.dp)).padding(20.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Description, contentDescription = null, tint = BrandIndigo, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Master Paper", fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextPrimary)
-            }
-            Spacer(Modifier.height(4.dp))
-            Text("Export this quiz's questions as a print-ready paper", color = TextSecondary, fontSize = 12.sp)
-            Spacer(Modifier.height(16.dp))
-
-            GradientButton(
-                text = "Export with Answers",
-                onClick = { exportMasterPaper(MasterPaperMode.WITH_ANSWERS) },
-                leadingIcon = Icons.Default.Download,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = { exportMasterPaper(MasterPaperMode.WITHOUT_ANSWERS) },
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-            ) {
-                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Export without Answers")
-            }
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = { exportMasterPaper(MasterPaperMode.OFFLINE) },
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-            ) {
-                Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Offline Exam Paper")
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-        HorizontalDivider(color = BorderGray)
-        Spacer(Modifier.height(20.dp))
-
-        GradientButton(text = "Back to Quiz List", onClick = onDone, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(24.dp))
-    }
-}
-
-@Composable
-private fun LinkIconButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, contentDescription = contentDescription, tint = BrandIndigo, modifier = Modifier.size(18.dp))
     }
 }

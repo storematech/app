@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quizmaker.android.core.analytics.AnalyticsLogger
 import com.quizmaker.android.core.network.AppResult
+import com.quizmaker.android.data.model.ExamSuggestion
 import com.quizmaker.android.data.model.FULL_TEST_EXAM_SUGGESTIONS
+import com.quizmaker.android.data.model.NEPAL_EXAM_SUGGESTIONS
 import com.quizmaker.android.data.model.FullTestChapterConfig
 import com.quizmaker.android.data.model.FullTestExamPattern
 import com.quizmaker.android.data.model.FullTestGeneratedQuestion
@@ -20,8 +22,6 @@ import com.quizmaker.android.repository.AuthRepository
 import com.quizmaker.android.repository.FullTestRepository
 import com.quizmaker.android.repository.QuizRepository
 import com.quizmaker.android.ui.dashboard.DashboardStateCache
-import com.quizmaker.android.util.TrialStatus
-import com.quizmaker.android.util.trialStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +45,10 @@ data class FullTestUiState(
     val step: FullTestStep = FullTestStep.SELECT_EXAM,
     val examName: String = "",
     val errorMessage: String? = null,
+    val countryCode: String = "IN",
+    val suggestions: List<ExamSuggestion> = FULL_TEST_EXAM_SUGGESTIONS,
+    val loadingSuggestions: Boolean = false,
+    val suggestionError: String? = null,
 
     // Configure step — chapters is the source of truth; totalQuestions is derived (see the getter
     // below), not stored separately, so a manual per-chapter edit and the total always agree.
@@ -64,10 +68,6 @@ data class FullTestUiState(
     val isSaving: Boolean = false,
     val navigateToCreateQuizWith: List<String>? = null,
     val navigateToCreateQuizTitle: String? = null,
-
-    // Same trial gate every other AI entry point in the app enforces.
-    val isCreationBlocked: Boolean = false,
-    val showTrialPaywall: Boolean = false,
 
     // Recent Quiz strip on the SELECT_EXAM step — up to 5 of the user's most recently created
     // quizzes (any source, not just Full Test, since the quizzes table doesn't distinguish origin).
@@ -102,13 +102,12 @@ class FullTestViewModel @Inject constructor(
     private val dashboardStateCache: DashboardStateCache
 ) : ViewModel() {
 
-    val examSuggestions = FULL_TEST_EXAM_SUGGESTIONS
+    private val examCatalog = mutableMapOf("IN" to FULL_TEST_EXAM_SUGGESTIONS, "NP" to NEPAL_EXAM_SUGGESTIONS)
 
     private val _uiState = MutableStateFlow(FullTestUiState())
     val uiState: StateFlow<FullTestUiState> = _uiState.asStateFlow()
 
     init {
-        loadTrialGate()
         loadRecentQuizzes()
     }
 
@@ -124,15 +123,25 @@ class FullTestViewModel @Inject constructor(
         }
     }
 
-    private fun loadTrialGate() {
+    fun selectCountry(code: String) {
+        val cached = examCatalog[code]
+        _uiState.value = _uiState.value.copy(countryCode = code, suggestions = cached.orEmpty(),
+            loadingSuggestions = cached == null, suggestionError = null,
+            examName = if (code == _uiState.value.countryCode) _uiState.value.examName else "", errorMessage = null)
+        if (cached != null) return
         viewModelScope.launch {
-            val profile = (authRepository.getCurrentProfile() as? AppResult.Success)?.data ?: return@launch
-            _uiState.value = _uiState.value.copy(isCreationBlocked = profile.trialStatus() is TrialStatus.Expired)
+            when (val result = fullTestRepository.discoverExams(code)) {
+                is AppResult.Success -> {
+                    examCatalog[code] = result.data
+                    if (_uiState.value.countryCode == code) {
+                        _uiState.value = _uiState.value.copy(suggestions = result.data, loadingSuggestions = false, suggestionError = null)
+                    }
+                }
+                is AppResult.Error -> if (_uiState.value.countryCode == code && code !in examCatalog) {
+                    _uiState.value = _uiState.value.copy(loadingSuggestions = false, suggestionError = result.message)
+                }
+            }
         }
-    }
-
-    fun dismissTrialPaywall() {
-        _uiState.value = _uiState.value.copy(showTrialPaywall = false)
     }
 
     fun onExamNameChange(value: String) {
@@ -151,14 +160,9 @@ class FullTestViewModel @Inject constructor(
     fun startResearch() {
         val state = _uiState.value
         if (!state.canResearch || state.step == FullTestStep.RESEARCHING) return
-        if (state.isCreationBlocked) {
-            _uiState.value = state.copy(showTrialPaywall = true)
-            return
-        }
-
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(step = FullTestStep.RESEARCHING, errorMessage = null)
-            when (val result = fullTestRepository.researchExam(state.examName.trim())) {
+            when (val result = fullTestRepository.researchExam(state.examName.trim(), state.countryCode)) {
                 is AppResult.Success -> {
                     val pattern = result.data
                     _uiState.value = _uiState.value.copy(
@@ -175,7 +179,10 @@ class FullTestViewModel @Inject constructor(
     }
 
     fun onBackToSelectExam() {
-        _uiState.value = FullTestUiState(examName = _uiState.value.examName, isCreationBlocked = _uiState.value.isCreationBlocked)
+        val state = _uiState.value
+        _uiState.value = FullTestUiState(examName = state.examName, countryCode = state.countryCode, suggestions = state.suggestions,
+            loadingSuggestions = state.loadingSuggestions, suggestionError = state.suggestionError, recentQuizzes = state.recentQuizzes,
+            recentQuizQuestionCounts = state.recentQuizQuestionCounts)
     }
 
     /** Redistributes every chapter's question count proportional to its own weightage within its
@@ -267,10 +274,6 @@ class FullTestViewModel @Inject constructor(
     fun generateFullTest() {
         val state = _uiState.value
         if (!state.canGenerate || state.step == FullTestStep.GENERATING) return
-        if (state.isCreationBlocked) {
-            _uiState.value = state.copy(showTrialPaywall = true)
-            return
-        }
         // Same session-not-ready guard as AiQuizViewModel.runGeneration() — without it, a tap
         // before the Supabase SDK finishes restoring/refreshing the session sends the edge
         // function a request with no valid token, which 401s in under a second and surfaces to
@@ -286,6 +289,7 @@ class FullTestViewModel @Inject constructor(
             when (
                 val result = fullTestRepository.generateFullTest(
                     examName = state.examName.trim(),
+                    countryCode = state.countryCode,
                     chapters = activeChapters,
                     formats = state.selectedFormats.map { it.apiValue },
                     negativeMarking = if (state.negativeMarkingEnabled) state.negativeMarking else null

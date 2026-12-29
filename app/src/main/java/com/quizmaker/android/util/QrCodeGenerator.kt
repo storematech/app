@@ -10,8 +10,11 @@ import java.io.File
 import java.io.FileOutputStream
 
 object QrCodeGenerator {
+    internal fun encode(content: String, sizePx: Int = 512) =
+        QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx)
+
     fun generate(content: String, sizePx: Int = 512): Bitmap {
-        val bitMatrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx)
+        val bitMatrix = encode(content, sizePx)
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.RGB_565)
         for (x in 0 until sizePx) {
             for (y in 0 until sizePx) {

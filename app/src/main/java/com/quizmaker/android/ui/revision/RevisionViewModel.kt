@@ -12,6 +12,8 @@ import com.quizmaker.android.data.model.RevisionStatus
 import com.quizmaker.android.data.model.toDraft
 import com.quizmaker.android.repository.AuthRepository
 import com.quizmaker.android.repository.QuestionRepository
+import com.quizmaker.android.repository.AssessmentImageRepository
+import com.quizmaker.android.repository.prepareQuestionImage
 import com.quizmaker.android.repository.RevisionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +58,7 @@ data class RevisionUiState(
 class RevisionViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val revisionRepository: RevisionRepository,
+    private val images: AssessmentImageRepository,
     private val questionRepository: QuestionRepository
 ) : ViewModel() {
 
@@ -188,20 +191,23 @@ class RevisionViewModel @Inject constructor(
 
     /** Tapping a card outside selection mode — opens the same edit sheet Question Bank uses. */
     fun startEditQuestion(question: Question) {
-        _uiState.value = _uiState.value.copy(draft = question.toDraft())
+        _uiState.value = _uiState.value.copy(draft = question.toDraft(), errorMessage = null)
     }
 
     fun updateDraft(transform: (NewQuestionDraft) -> NewQuestionDraft) {
+        if (_uiState.value.isSavingDraft) return
         val current = _uiState.value.draft ?: return
-        _uiState.value = _uiState.value.copy(draft = transform(current))
+        _uiState.value = _uiState.value.copy(draft = transform(current), errorMessage = null)
     }
 
     fun dismissDraft() {
-        _uiState.value = _uiState.value.copy(draft = null)
+        if (_uiState.value.isSavingDraft) return
+        _uiState.value = _uiState.value.copy(draft = null, errorMessage = null)
     }
 
     /** Edit-only (Revision never creates new questions) — mirrors QuestionBankViewModel.saveDraft's update path. */
     fun saveDraft() {
+        if (_uiState.value.isSavingDraft) return
         val draft = _uiState.value.draft ?: return
         val editingId = draft.editingQuestionId ?: return
         val userId = authRepository.currentUserId() ?: return
@@ -218,6 +224,13 @@ class RevisionViewModel @Inject constructor(
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSavingDraft = true, errorMessage = null)
+            val imageUrl = when (val result = draft.prepareQuestionImage { images.upload(userId, android.net.Uri.parse(it)) }) {
+                is AppResult.Success -> result.data
+                is AppResult.Error -> {
+                    _uiState.value = _uiState.value.copy(isSavingDraft = false, errorMessage = result.message)
+                    return@launch
+                }
+            }
             val result = questionRepository.updateQuestion(
                 questionId = editingId,
                 userId = userId,
@@ -230,7 +243,7 @@ class RevisionViewModel @Inject constructor(
                 tags = draft.tags,
                 options = optionPairs,
                 freeTextAnswer = draft.freeTextAnswer.ifBlank { null },
-                imageUrl = null,
+                imageUrl = imageUrl,
                 isUngraded = draft.isUngraded
             )
             when (result) {

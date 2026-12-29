@@ -38,6 +38,22 @@ sealed class Screen(val route: String) {
     }
     data object Questions : Screen("questions")
     data object More : Screen("more")
+    data object PptMaker : Screen("ppt_maker")
+    data object AiMarking : Screen("ai_marking")
+    data object Assignments : Screen("assignments")
+    data object CourseBuilder : Screen("course_builder")
+    data object LiveQuizzes : Screen("live_quizzes")
+    data object LiveQuizHost : Screen("live_quiz_host/{liveQuizId}") {
+        fun createRoute(id: String) = "live_quiz_host/$id"
+    }
+    data object TeacherInvitations : Screen("teacher_invitations")
+    data object PaidTests : Screen("paid-tests")
+    data object Games : Screen("games")
+    data object AiQuestionImport : Screen("ai_question_import")
+    data object Flashcards : Screen("flashcards")
+    data object StudyFlashcards : Screen("study_flashcards/{shareId}") {
+        fun createRoute(shareId: String) = "study_flashcards/$shareId"
+    }
     data object Profile : Screen("profile")
     data object Settings : Screen("settings")
     data object ReportDesign : Screen("report_design")
@@ -48,18 +64,18 @@ sealed class Screen(val route: String) {
         fun createRoute(quizId: String) = "quiz_detail/$quizId"
     }
 
-    /** Shown once, right after creating a brand-new quiz — QR/share/export "flyer," not the management screen (that's QuizDetail). */
+    /** Shows the share QR code and quick actions after creating a quiz. */
     data object QuizCreated : Screen("quiz_created/{quizId}") {
         fun createRoute(quizId: String) = "quiz_created/$quizId"
     }
 
-    data object CreateQuiz : Screen("create_quiz?preselectedIds={preselectedIds}&prefilledTitle={prefilledTitle}") {
+    data object CreateQuiz : Screen("create_quiz?preselectedIds={preselectedIds}&prefilledTitle={prefilledTitle}&live={live}") {
         /** [preselectedIds] pre-checks these questions on the Questions step, and [prefilledTitle] seeds the
          *  title field — both used when arriving from the AI quiz flow. [prefilledTitle] is percent-encoded
          *  since it's arbitrary free text (the AI's own suggested title) that could otherwise break this
          *  hand-built query string (spaces, "&", "#", etc.) — see CreateQuizViewModel's matching Uri.decode. */
-        fun createRoute(preselectedIds: List<String> = emptyList(), prefilledTitle: String? = null): String =
-            "create_quiz?preselectedIds=${preselectedIds.joinToString(",")}&prefilledTitle=${Uri.encode(prefilledTitle.orEmpty())}"
+        fun createRoute(preselectedIds: List<String> = emptyList(), prefilledTitle: String? = null, live: Boolean = false): String =
+            "create_quiz?preselectedIds=${preselectedIds.joinToString(",")}&prefilledTitle=${Uri.encode(prefilledTitle.orEmpty())}&live=$live"
     }
 
     data object EditQuiz : Screen("edit_quiz/{quizId}") {
@@ -72,12 +88,6 @@ sealed class Screen(val route: String) {
 
     data object MasterPaper : Screen("master_paper/{quizId}") {
         fun createRoute(quizId: String) = "master_paper/$quizId"
-    }
-
-    /** Offline OMR ("bubble sheet") answer-sheet capture/review flow for a quiz — see
-     *  util/omr/OmrGradingEngine.kt and ui/omr/OmrScanScreen.kt. */
-    data object OmrScan : Screen("omr_scan/{quizId}") {
-        fun createRoute(quizId: String) = "omr_scan/$quizId"
     }
 
     data object QuizAnalysis : Screen("quiz_analysis/{quizId}") {
@@ -105,8 +115,8 @@ sealed class Screen(val route: String) {
     data object Learners : Screen("learners")
     data object LearnersIntro : Screen("learners_intro")
 
-    data object ClassDashboard : Screen("class_dashboard/{classId}") {
-        fun createRoute(classId: String) = "class_dashboard/$classId"
+    data object ClassDashboard : Screen("class_dashboard/{classId}?linkQuizzes={linkQuizzes}") {
+        fun createRoute(classId: String, linkQuizzes: Boolean = false) = "class_dashboard/$classId?linkQuizzes=$linkQuizzes"
     }
 
     data object ClassWeakLearners : Screen("class_weak_learners/{classId}") {
@@ -171,8 +181,8 @@ sealed class Screen(val route: String) {
      *  learner-facing app yet, so this just explains that and routes to WhatsApp support. */
     data object LearnerApp : Screen("learner_app")
 
-    /** Opened either from in-app navigation or a https://app.yunolms.com/take-quiz/{shareId} deep link (older yunolms.com/quiz-maker.online links still work too — see NavGraph.kt). */
+    /** Opens in the app or from the share link at https://yunolms.com/take-quiz/{shareId}. */
     data object TakeQuiz : Screen("take_quiz/{shareId}") {
-        fun createRoute(shareId: String) = "take_quiz/$shareId"
+        fun createRoute(shareId: String) = "take_quiz/${Uri.encode(shareId)}"
     }
 }

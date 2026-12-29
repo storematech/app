@@ -68,25 +68,28 @@ val SurfaceDark = Color(0xFF1C1B1F)
  */
 
 val BrandIndigoLight: Color
-    @Composable get() = if (LocalDarkTheme.current) Color(0xFF1E3A5F) else Color(0xFFDBEAFE)
+    @Composable get() = if (LocalDarkTheme.current) Color(0xFF283A62) else Color(0xFFDCE8FF)
 
 val AppBackground: Color
-    @Composable get() = if (LocalDarkTheme.current) Color(0xFF121218) else Color(0xFFF5F5FB)
+    @Composable get() = if (LocalDarkTheme.current) Color(0xFF0F172A) else Color(0xFFFAF8FF)
 
 val SurfaceWhite: Color
-    @Composable get() = if (LocalDarkTheme.current) Color(0xFF1E1E26) else Color(0xFFFFFFFF)
+    @Composable get() = if (LocalDarkTheme.current) Color(0xFF172344) else Color(0xFFFFFFFF)
+
+val SurfaceMuted: Color
+    @Composable get() = if (LocalDarkTheme.current) Color(0xFF1D2D55) else Color(0xFFF2F3FF)
 
 val BorderGray: Color
-    @Composable get() = if (LocalDarkTheme.current) Color(0xFF33333F) else Color(0xFFE5E7EB)
+    @Composable get() = if (LocalDarkTheme.current) Color(0xFF314268) else Color(0xFFD3DCEF)
 
 val TextPrimary: Color
-    @Composable get() = if (LocalDarkTheme.current) Color(0xFFF3F4F6) else Color(0xFF111827)
+    @Composable get() = if (LocalDarkTheme.current) Color(0xFFEBF2FF) else Color(0xFF131B2E)
 
 val TextSecondary: Color
-    @Composable get() = if (LocalDarkTheme.current) Color(0xFFA1A1AA) else Color(0xFF6B7280)
+    @Composable get() = if (LocalDarkTheme.current) Color(0xFFA9B8D7) else Color(0xFF434655)
 
 val TextMuted: Color
-    @Composable get() = if (LocalDarkTheme.current) Color(0xFF71717A) else Color(0xFF9CA3AF)
+    @Composable get() = if (LocalDarkTheme.current) Color(0xFF9CACCB) else Color(0xFF626A7D)
 
 // Soft red tint — the sale-day equivalent of BrandIndigoLight, used for the Pricing screen's plan
 // card header background while a sale is live.

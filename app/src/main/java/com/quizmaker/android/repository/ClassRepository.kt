@@ -64,6 +64,24 @@ class ClassRepository @Inject constructor(
             .toDomain()
     }
 
+    suspend fun updateClass(userId: String, id: String, name: String, description: String?): AppResult<QuizClass> = safeCall {
+        supabase.from("classes").update(buildJsonObject {
+            put("name", name)
+            put("description", description)
+        }) {
+            filter { eq("id", id); eq("created_by", userId) }
+            select()
+        }.decodeSingle<ClassDto>().toDomain()
+    }
+
+    suspend fun deleteClass(userId: String, id: String): AppResult<Unit> = safeCall {
+        supabase.from("classes").delete {
+            filter { eq("id", id); eq("created_by", userId) }
+            select()
+        }.decodeSingle<ClassDto>()
+        Unit
+    }
+
     suspend fun getLinkedQuizIds(classId: String): AppResult<List<String>> = safeCall {
         fetchLinkedQuizIds(classId)
     }

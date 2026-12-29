@@ -7,7 +7,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,16 +37,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quizmaker.android.core.alert.AlertBus
 import com.quizmaker.android.core.alert.AlertType
 import com.quizmaker.android.core.alert.AppAlert
-import com.quizmaker.android.core.theme.ErrorRed
 import com.quizmaker.android.core.theme.PoppinsFamily
 import com.quizmaker.android.core.theme.SuccessGreen
 import kotlinx.coroutines.delay
@@ -55,10 +59,12 @@ private const val ALERT_DISPLAY_MS = 2800L
 fun AlertHost(modifier: Modifier = Modifier) {
     var currentAlert by remember { mutableStateOf<AppAlert?>(null) }
 
-    LaunchedEffect(Unit) {
+    val accessibility = LocalAccessibilityManager.current
+    LaunchedEffect(accessibility) {
         AlertBus.alerts.collect { alert ->
             currentAlert = alert
-            delay(ALERT_DISPLAY_MS)
+            delay(accessibility?.calculateRecommendedTimeoutMillis(ALERT_DISPLAY_MS, containsIcons = true,
+                containsText = true, containsControls = alert.onAction != null) ?: ALERT_DISPLAY_MS)
             currentAlert = null
         }
     }
@@ -80,45 +86,38 @@ fun AlertHost(modifier: Modifier = Modifier) {
 @Composable
 private fun AlertStrip(alert: AppAlert, onDismiss: () -> Unit) {
     val isSuccess = alert.type == AlertType.SUCCESS
-    val backgroundColor = if (isSuccess) SuccessGreen else ErrorRed
+    val accent = if (isSuccess) SuccessGreen else MaterialTheme.colorScheme.error
+    val shape = RoundedCornerShape(16.dp)
     val icon = if (isSuccess) Icons.Default.CheckCircle else Icons.Default.ErrorOutline
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(elevation = 10.dp, shape = RoundedCornerShape(50))
-            .clip(RoundedCornerShape(50))
-            .background(backgroundColor)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .shadow(4.dp, shape)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White)
+        Box(Modifier.size(36.dp).background(accent.copy(alpha = .12f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+        }
         Spacer(Modifier.width(10.dp))
         Text(
             alert.message,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             fontFamily = PoppinsFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 14.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         val onAction = alert.onAction
         if (alert.actionLabel != null && onAction != null) {
             Spacer(Modifier.width(12.dp))
-            Text(
-                alert.actionLabel,
-                color = Color.White,
-                fontFamily = PoppinsFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 14.sp,
-                textDecoration = TextDecoration.Underline,
-                modifier = Modifier.clickable {
-                    onAction()
-                    onDismiss()
-                }
-            )
+            TextButton(onClick = { onAction(); onDismiss() }) { Text(alert.actionLabel) }
         }
     }
 }

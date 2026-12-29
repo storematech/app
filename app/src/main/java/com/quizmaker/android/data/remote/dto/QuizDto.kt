@@ -2,9 +2,14 @@ package com.quizmaker.android.data.remote.dto
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.json.JsonIgnoreUnknownKeys
 
 /** Row shape of the `quizzes` table (subset of columns used by Phase 1 screens). */
 @Serializable
+@OptIn(ExperimentalSerializationApi::class)
+@JsonIgnoreUnknownKeys
 data class QuizDto(
     val id: String,
     val title: String,
@@ -27,6 +32,9 @@ data class QuizDto(
     @SerialName("show_leaderboard") val showLeaderboard: Boolean? = null,
     @SerialName("issue_certificate") val issueCertificate: Boolean? = null,
     @SerialName("certificate_pass_score") val certificatePassScore: Int? = null,
+    @SerialName("certificate_template_id") val certificateTemplateId: String? = null,
+    @SerialName("cover_image_url") val coverImageUrl: String? = null,
+    @SerialName("show_answer_immediately") val showAnswerImmediately: Boolean? = null,
     @SerialName("is_offline_exam") val isOfflineExam: Boolean? = null,
     @SerialName("show_contact_details") val showContactDetails: Boolean? = null,
     val instructions: String? = null,
@@ -55,6 +63,7 @@ data class QuizDto(
  * guaranteeing it's always serialized. Only genuinely-optional fields keep a nullable `= null` default.
  */
 @Serializable
+@OptIn(ExperimentalSerializationApi::class)
 data class QuizInsertDto(
     val title: String,
     val description: String?,
@@ -74,6 +83,8 @@ data class QuizInsertDto(
     @SerialName("show_leaderboard") val showLeaderboard: Boolean,
     @SerialName("issue_certificate") val issueCertificate: Boolean,
     @SerialName("certificate_pass_score") val certificatePassScore: Int? = null,
+    @EncodeDefault @SerialName("certificate_template_id") val certificateTemplateId: String? = null,
+    @EncodeDefault @SerialName("cover_image_url") val coverImageUrl: String? = null,
     @SerialName("is_offline_exam") val isOfflineExam: Boolean,
     @SerialName("show_contact_details") val showContactDetails: Boolean,
     val instructions: String?,

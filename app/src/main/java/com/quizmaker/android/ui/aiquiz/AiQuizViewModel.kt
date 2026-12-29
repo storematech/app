@@ -25,12 +25,15 @@ private const val TRENDING_TEMPLATE_COUNT = 10
 
 const val MIN_AI_QUESTION_COUNT = 3
 const val MAX_AI_QUESTION_COUNT = 15
+internal const val MAX_AI_QUIZ_QUESTION_COUNT = 250
 
-enum class AiAttachmentKind { PDF, IMAGES }
+enum class AiAttachmentKind { FILE, IMAGES }
 
 data class AiQuizUiState(
     val prompt: String = "",
     val questionCount: Int = 5,
+    val figures: Map<String, ByteArray> = emptyMap(),
+    val generatedCount: Int = 0,
     val isGenerating: Boolean = false,
     val errorMessage: String? = null,
     val attachmentKind: AiAttachmentKind? = null,
@@ -98,7 +101,11 @@ class AiQuizViewModel @Inject constructor(
     }
 
     fun onPromptChange(value: String) {
-        _uiState.value = _uiState.value.copy(prompt = value, errorMessage = null)
+        val current = _uiState.value
+        val requested = com.quizmaker.android.repository.requestedQuizCount(value)
+        _uiState.value = current.copy(prompt = value, errorMessage = null,
+            questionCount = if (requested != null && requested != com.quizmaker.android.repository.requestedQuizCount(current.prompt))
+                requested else current.questionCount)
     }
 
     /** Called once per screen visit (see AiQuizScreen's LaunchedEffect) — a fresh random 10 of the
@@ -108,11 +115,11 @@ class AiQuizViewModel @Inject constructor(
     }
 
     fun onQuestionCountChange(value: Int) {
-        _uiState.value = _uiState.value.copy(questionCount = value.coerceIn(MIN_AI_QUESTION_COUNT, MAX_AI_QUESTION_COUNT))
+        _uiState.value = _uiState.value.copy(questionCount = value.coerceIn(MIN_AI_QUESTION_COUNT, MAX_AI_QUIZ_QUESTION_COUNT))
     }
 
-    fun setPdfAttachment(fileName: String) {
-        _uiState.value = _uiState.value.copy(attachmentKind = AiAttachmentKind.PDF, attachmentLabel = fileName, errorMessage = null)
+    fun setFileAttachment(fileName: String) {
+        _uiState.value = _uiState.value.copy(attachmentKind = AiAttachmentKind.FILE, attachmentLabel = fileName, errorMessage = null)
     }
 
     fun setImagesAttachment(count: Int) {
@@ -145,7 +152,11 @@ class AiQuizViewModel @Inject constructor(
      *  the question bank in the first place (see AiQuizRepository's KDoc), so this is just a
      *  client-side reset. Leaves the prompt text as-is so the user can edit and re-send it. */
     fun clearReview() {
-        _uiState.value = _uiState.value.copy(reviewQuestions = emptyList(), selectedReviewIds = emptySet(), errorMessage = null)
+        _uiState.value = _uiState.value.copy(figures = emptyMap(), reviewQuestions = emptyList(), selectedReviewIds = emptySet(), errorMessage = null)
+    }
+
+    private fun onProgress(count: Int) {
+        _uiState.value = _uiState.value.copy(generatedCount = count)
     }
 
     fun generate() {
@@ -153,21 +164,29 @@ class AiQuizViewModel @Inject constructor(
         val prompt = state.prompt.trim()
         if (prompt.isBlank() || state.isGenerating) return
 
-        runGeneration(source = "prompt") { aiQuizRepository.generateQuestionsFromPrompt(prompt, state.questionCount) }
+        runGeneration(source = "prompt") { aiQuizRepository.generateQuestionsFromPrompt(prompt, state.questionCount, ::onProgress) }
+    }
+
+    fun generateFromDocument(text: String) {
+        val state = _uiState.value
+        if (state.isGenerating) return
+        runGeneration(source = "document") {
+            aiQuizRepository.generateQuestionsFromDocument(state.prompt.trim(), text, state.questionCount, ::onProgress)
+        }
     }
 
     fun generateFromPdf(pdfBase64: String) {
         val state = _uiState.value
         if (state.isGenerating) return
 
-        runGeneration(source = "pdf") { aiQuizRepository.generateQuestionsFromPdf(state.prompt.trim(), pdfBase64, state.questionCount) }
+        runGeneration(source = "pdf") { aiQuizRepository.generateQuestionsFromPdf(state.prompt.trim(), pdfBase64, state.questionCount, ::onProgress) }
     }
 
     fun generateFromImages(images: List<Pair<String, String>>) {
         val state = _uiState.value
         if (state.isGenerating) return
 
-        runGeneration(source = "images") { aiQuizRepository.generateQuestionsFromImages(state.prompt.trim(), images, state.questionCount) }
+        runGeneration(source = "images") { aiQuizRepository.generateQuestionsFromImages(state.prompt.trim(), images, state.questionCount, ::onProgress, includeFigures = true) }
     }
 
     /**
@@ -191,13 +210,16 @@ class AiQuizViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isGenerating = true, errorMessage = null)
+            _uiState.value = _uiState.value.copy(generatedCount = 0, isGenerating = true, errorMessage = null)
             when (val result = block()) {
                 is AppResult.Success -> {
                     analyticsLogger.logAiQuizGenerated(source = source, questionCount = result.data.questions.size)
                     _uiState.value = _uiState.value.copy(
                         isGenerating = false,
                         reviewQuestions = result.data.questions,
+                        figures = result.data.figures,
+                        errorMessage = "Generated ${result.data.questions.size} of ${_uiState.value.questionCount} questions. Review these or try again."
+                            .takeIf { result.data.questions.size < _uiState.value.questionCount },
                         selectedReviewIds = result.data.questions.map { it.id }.toSet(),
                         generatedQuizTitle = result.data.quizTitle
                     )
@@ -226,7 +248,7 @@ class AiQuizViewModel @Inject constructor(
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSaving = true, errorMessage = null)
-            when (val result = aiQuizRepository.saveQuestions(userId, selected)) {
+            when (val result = aiQuizRepository.saveQuestions(userId, selected, state.figures)) {
                 is AppResult.Success -> {
                     // Both modes write new rows into the question bank here (see AiQuizRepository's
                     // saveQuestions KDoc) — Dashboard's totalQuestions changes either way, regardless

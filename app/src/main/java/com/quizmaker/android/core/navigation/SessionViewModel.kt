@@ -1,6 +1,12 @@
 package com.quizmaker.android.core.navigation
 
 import android.Manifest
+import android.net.ConnectivityManager
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -21,12 +27,14 @@ import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 /** Whether the initial nav graph should show the loading gate, the auth flow, the main app, or one of the one-time/recurring post-login interstitials. */
-enum class SessionGate { LOADING, LOGGED_OUT, LOGGED_IN, NEEDS_PHONE, NEEDS_NOTIFICATION_PERMISSION, NEEDS_APP_INTRO, TRIAL_JUST_STARTED, TRIAL_ENDED }
+enum class SessionGate { LOADING, CONNECTING, LOGGED_OUT, LOGGED_IN, NEEDS_PHONE, NEEDS_NOTIFICATION_PERMISSION, NEEDS_APP_INTRO, TRIAL_JUST_STARTED, TRIAL_ENDED }
 
 /** A hung network call (bad connectivity, etc.) during cold-start gate resolution should never
  *  leave the "Y" loading screen spinning forever — past this, resolution fails open the same way
@@ -44,23 +52,37 @@ class SessionViewModel @Inject constructor(
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
+    fun guideOwner() = authRepository.currentUserId()
+    var guideCountry by androidx.compose.runtime.mutableStateOf<Pair<String,String>?>(null)
+        private set
+
     val sessionStatus: StateFlow<SessionStatus> get() = authRepository.sessionStatus
 
-    // Deciding "restoration is done" and reading the settled session value happen in the same
-    // coroutine step below, so the UI can never observe isRestoringSession=false alongside a
-    // stale/pre-restore sessionStatus read (which previously caused a brief Login-screen flash
-    // on cold start before flipping to Dashboard once the real session was in).
+    private val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val online = connectivity.observeInternet().stateIn(
+        viewModelScope, SharingStarted.Eagerly, connectivity.hasInternet()
+    )
+
     private val _gate = MutableStateFlow(SessionGate.LOADING)
     val gate: StateFlow<SessionGate> = _gate.asStateFlow()
 
     init {
         viewModelScope.launch {
-            withTimeoutOrNull(GATE_RESOLUTION_TIMEOUT_MS) { authRepository.awaitSessionRestore() }
-            _gate.value = if (sessionStatus.value !is SessionStatus.Authenticated) {
+            // Limit the native splash, never the lifetime of a saved session.
+            val slowStart = launch {
+                delay(4_000)
+                _gate.value = SessionGate.CONNECTING
+            }
+            val settled = combine(sessionStatus, online) { status, connected ->
+                if (canResolveSession(status, connected)) status else null
+            }.first { it != null }
+            val destination = if (settled is SessionStatus.NotAuthenticated) {
                 SessionGate.LOGGED_OUT
             } else {
                 withTimeoutOrNull(GATE_RESOLUTION_TIMEOUT_MS) { resolvePostAuthGate() } ?: SessionGate.LOGGED_IN
             }
+            slowStart.cancel()
+            _gate.value = destination
         }
     }
 
@@ -85,6 +107,7 @@ class SessionViewModel @Inject constructor(
         // PostHog, so if the very first identify() for their account ever missed the email (or ran
         // before this call existed), every event since keeps showing the bare distinct_id in the UI
         // with no way to self-heal short of signing out and back in.
+        guideCountry = profile.id to profile.country
         analyticsLogger.setUserId(profile.id, profile.email)
         if (profile.phoneNumber.isBlank()) return SessionGate.NEEDS_PHONE
         if (needsNotificationPermissionPrompt(profile.id)) return SessionGate.NEEDS_NOTIFICATION_PERMISSION

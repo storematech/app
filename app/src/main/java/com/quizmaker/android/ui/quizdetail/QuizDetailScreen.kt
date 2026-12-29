@@ -1,47 +1,18 @@
 package com.quizmaker.android.ui.quizdetail
 
+import com.quizmaker.android.ui.common.YunoAlertButton
+import com.quizmaker.android.ui.common.YunoAlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,18 +20,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.quizmaker.android.core.theme.AppBackground
-import com.quizmaker.android.core.theme.BrandIndigo
-import com.quizmaker.android.core.theme.PoppinsFamily
-import com.quizmaker.android.core.theme.SurfaceWhite
-import com.quizmaker.android.core.theme.TextPrimary
-import com.quizmaker.android.core.theme.TextSecondary
-import com.quizmaker.android.core.theme.WarningAmber
+import com.quizmaker.android.core.theme.*
 import com.quizmaker.android.data.model.Quiz
-import com.quizmaker.android.ui.common.BlurBehindDialog
-import com.quizmaker.android.ui.common.ErrorBanner
-import com.quizmaker.android.ui.common.GradientButton
-import com.quizmaker.android.ui.common.ShareQuizSheet
+import com.quizmaker.android.ui.common.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,24 +45,16 @@ fun QuizDetailScreen(
     Scaffold(
         containerColor = AppBackground,
         topBar = {
-            TopAppBar(
-                title = { Text(uiState.quiz?.title ?: "Quiz details", fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            FeatureBar("Quiz details", onNavigateBack) {
+                uiState.quiz?.let { quiz ->
+                    IconButton(onClick = { onEditQuiz(quiz.id) }) {
+                        Icon(Icons.Default.Edit, contentDescription = "Edit")
                     }
-                },
-                actions = {
-                    uiState.quiz?.let { quiz ->
-                        IconButton(onClick = { onEditQuiz(quiz.id) }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit")
-                        }
-                        IconButton(onClick = { showShareSheet = true }) {
-                            Icon(Icons.Default.Share, contentDescription = "Share")
-                        }
+                    IconButton(onClick = { showShareSheet = true }) {
+                        Icon(Icons.Default.Share, contentDescription = "Share")
                     }
                 }
-            )
+            }
         }
     ) { padding ->
         when {
@@ -108,7 +62,7 @@ fun QuizDetailScreen(
                 CircularProgressIndicator()
             }
             uiState.errorMessage != null -> Box(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-                ErrorBanner(message = uiState.errorMessage!!)
+                ErrorBanner(message = uiState.errorMessage!!, onRetry = viewModel::refresh)
             }
             uiState.quiz != null -> QuizDetailContent(
                 quiz = uiState.quiz!!,
@@ -140,12 +94,13 @@ fun QuizDetailScreen(
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
+        YunoAlertDialog(
+            warning = true,
             onDismissRequest = { showDeleteConfirm = false },
             title = { BlurBehindDialog(); Text("Delete this quiz?") },
             text = { Text("This permanently deletes the quiz and all of its responses.") },
             confirmButton = {
-                TextButton(onClick = { showDeleteConfirm = false; viewModel.deleteQuiz() }) { Text("Delete") }
+                YunoAlertButton(onClick = { showDeleteConfirm = false; viewModel.deleteQuiz() }) { Text("Delete") }
             },
             dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") } }
         )
@@ -172,20 +127,13 @@ private fun QuizDetailContent(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        QuizReportHeader(quiz.title, "Questions" to questionCount.toString(), "Responses" to responseCount.toString(),
+            "Status" to if (quiz.isClosed) "Closed" else "Active")
         if (quiz.description.isNotBlank()) {
-            Text(quiz.description, style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(16.dp))
+            Text(quiz.description, Modifier.padding(top = 16.dp), color = TextSecondary, fontSize = 14.sp)
         }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatCard(label = "Questions", value = questionCount.toString(), modifier = Modifier.weight(1f))
-            StatCard(label = "Responses", value = responseCount.toString(), modifier = Modifier.weight(1f))
-            StatCard(label = "Status", value = if (quiz.isClosed) "Closed" else "Active", modifier = Modifier.weight(1f))
-        }
-
-        Spacer(Modifier.height(24.dp))
-        Text("Settings", fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextPrimary)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(12.dp))
+        FeatureSection("Quiz settings")
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -269,27 +217,12 @@ private fun ManualMarkingCard(pendingCount: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-    ) {
-        Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, fontFamily = PoppinsFamily, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
 private fun SettingRow(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, fontWeight = FontWeight.Medium)
+        Text(label, Modifier.weight(1f), color = TextSecondary)
+        Text(value, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }

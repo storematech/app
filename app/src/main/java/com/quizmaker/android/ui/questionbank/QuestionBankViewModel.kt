@@ -12,6 +12,8 @@ import com.quizmaker.android.data.model.QuestionType
 import com.quizmaker.android.data.model.toDraft
 import com.quizmaker.android.repository.AuthRepository
 import com.quizmaker.android.repository.QuestionRepository
+import com.quizmaker.android.repository.AssessmentImageRepository
+import com.quizmaker.android.repository.prepareQuestionImage
 import com.quizmaker.android.ui.dashboard.DashboardStateCache
 import com.quizmaker.android.util.TrialStatus
 import com.quizmaker.android.util.trialStatus
@@ -55,6 +57,7 @@ data class QuestionBankUiState(
 @HiltViewModel
 class QuestionBankViewModel @Inject constructor(
     private val authRepository: AuthRepository,
+    private val images: AssessmentImageRepository,
     private val questionRepository: QuestionRepository,
     private val analyticsLogger: AnalyticsLogger,
     private val dashboardStateCache: DashboardStateCache
@@ -171,23 +174,26 @@ class QuestionBankViewModel @Inject constructor(
     }
 
     fun startNewQuestion() {
-        _uiState.value = _uiState.value.copy(draft = NewQuestionDraft())
+        _uiState.value = _uiState.value.copy(draft = NewQuestionDraft(), errorMessage = null)
     }
 
     fun startEditQuestion(question: Question) {
-        _uiState.value = _uiState.value.copy(draft = question.toDraft())
+        _uiState.value = _uiState.value.copy(draft = question.toDraft(), errorMessage = null)
     }
 
     fun dismissDraft() {
-        _uiState.value = _uiState.value.copy(draft = null)
+        if (_uiState.value.isSaving) return
+        _uiState.value = _uiState.value.copy(draft = null, errorMessage = null)
     }
 
     fun updateDraft(transform: (NewQuestionDraft) -> NewQuestionDraft) {
+        if (_uiState.value.isSaving) return
         val current = _uiState.value.draft ?: return
-        _uiState.value = _uiState.value.copy(draft = transform(current))
+        _uiState.value = _uiState.value.copy(draft = transform(current), errorMessage = null)
     }
 
     fun saveDraft(keepEditing: Boolean) {
+        if (_uiState.value.isSaving) return
         val draft = _uiState.value.draft ?: return
         val userId = authRepository.currentUserId() ?: return
         if (draft.text.isBlank()) {
@@ -203,6 +209,13 @@ class QuestionBankViewModel @Inject constructor(
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSaving = true, errorMessage = null)
+            val imageUrl = when (val result = draft.prepareQuestionImage { images.upload(userId, android.net.Uri.parse(it)) }) {
+                is AppResult.Success -> result.data
+                is AppResult.Error -> {
+                    _uiState.value = _uiState.value.copy(isSaving = false, errorMessage = result.message)
+                    return@launch
+                }
+            }
             val editingId = draft.editingQuestionId
             val result = if (editingId != null) {
                 questionRepository.updateQuestion(
@@ -217,7 +230,7 @@ class QuestionBankViewModel @Inject constructor(
                     tags = draft.tags,
                     options = optionPairs,
                     freeTextAnswer = draft.freeTextAnswer.ifBlank { null },
-                    imageUrl = null,
+                    imageUrl = imageUrl,
                     isUngraded = draft.isUngraded
                 )
             } else {
@@ -232,7 +245,7 @@ class QuestionBankViewModel @Inject constructor(
                     tags = draft.tags,
                     options = optionPairs,
                     freeTextAnswer = draft.freeTextAnswer.ifBlank { null },
-                    imageUrl = null,
+                    imageUrl = imageUrl,
                     isUngraded = draft.isUngraded
                 )
             }

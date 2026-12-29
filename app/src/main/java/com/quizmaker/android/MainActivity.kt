@@ -11,19 +11,22 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
-import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.quizmaker.android.core.messaging.EXTRA_RESPONSE_ID
 import com.quizmaker.android.core.navigation.QuizMakerNavGraph
 import com.quizmaker.android.core.navigation.SessionGate
 import com.quizmaker.android.core.navigation.SessionViewModel
+import com.quizmaker.android.core.navigation.quizShareIdFromLink
+import com.quizmaker.android.core.navigation.flashcardShareIdFromLink
 import com.quizmaker.android.core.payment.RazorpayResult
 import com.quizmaker.android.core.payment.RazorpayResultBus
 import com.quizmaker.android.core.prefs.AppThemeMode
@@ -38,10 +41,8 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
 
-    // Held so onNewIntent() (fired for the singleTask launch mode when a quiz share link is
-    // tapped while the app is already running) can hand the link off to the existing NavController.
-    // The initial cold-start deep link is handled automatically by rememberNavController()/NavHost.
-    private var navController: NavHostController? = null
+    private var pendingQuizShareId by mutableStateOf<String?>(null)
+    private var pendingFlashcardShareId by mutableStateOf<String?>(null)
 
     // Set from a quiz-submission notification tap (see QuizFcmService) — read once by NavGraph to
     // deep-link straight to that response, then cleared via onConsumedPendingResponse.
@@ -90,6 +91,13 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
             window.isNavigationBarContrastEnforced = false
         }
         pendingResponseId = intent?.getStringExtra(EXTRA_RESPONSE_ID)
+        pendingQuizShareId = if (savedInstanceState == null) {
+            quizShareIdFromLink(intent?.dataString)
+        } else {
+            savedInstanceState.getString("pendingQuizShareId")
+        }
+        pendingFlashcardShareId = if (savedInstanceState == null) flashcardShareIdFromLink(intent?.dataString)
+            else savedInstanceState.getString("pendingFlashcardShareId")
         setContent {
             val themeMode by themePrefs.themeMode.collectAsState(initial = AppThemeMode.SYSTEM)
             val darkTheme = when (themeMode) {
@@ -97,14 +105,23 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
                 AppThemeMode.DARK -> true
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
+            }
             QuizMakerTheme(darkTheme = darkTheme) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val controller = rememberNavController()
-                    navController = controller
                     QuizMakerNavGraph(
                         navController = controller,
                         pendingResponseId = pendingResponseId,
-                        onConsumedPendingResponse = { pendingResponseId = null }
+                        onConsumedPendingResponse = { pendingResponseId = null },
+                        pendingQuizShareId = pendingQuizShareId,
+                        onConsumedQuizShareLink = { pendingQuizShareId = null },
+                        pendingFlashcardShareId = pendingFlashcardShareId,
+                        onConsumedFlashcardShareLink = { pendingFlashcardShareId = null }
                     )
                 }
             }
@@ -114,8 +131,15 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        navController?.handleDeepLink(intent)
+        quizShareIdFromLink(intent.dataString)?.let { pendingQuizShareId = it }
+        flashcardShareIdFromLink(intent.dataString)?.let { pendingFlashcardShareId = it }
         intent.getStringExtra(EXTRA_RESPONSE_ID)?.let { pendingResponseId = it }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("pendingQuizShareId", pendingQuizShareId)
+        outState.putString("pendingFlashcardShareId", pendingFlashcardShareId)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData?) {

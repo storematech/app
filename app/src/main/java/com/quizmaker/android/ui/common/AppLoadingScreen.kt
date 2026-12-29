@@ -29,7 +29,7 @@ import com.quizmaker.android.core.theme.PoppinsFamily
  * hand-off between the OS splash and the first Compose frame.
  */
 @Composable
-fun AppLoadingScreen() {
+fun AppLoadingScreen(connectionMessage: String? = null) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -46,6 +46,12 @@ fun AppLoadingScreen() {
             Spacer(Modifier.height(16.dp))
             Text("Yuno LMS", color = Color.White, fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp)
             Spacer(Modifier.height(32.dp))
+            if (connectionMessage != null) {
+                Text(connectionMessage, color = Color.White, fontFamily = PoppinsFamily, fontSize = 16.sp)
+                Spacer(Modifier.height(8.dp))
+                Text("We’ll reconnect automatically.", color = Color.White, fontSize = 14.sp)
+                Spacer(Modifier.height(20.dp))
+            }
             CircularProgressIndicator(modifier = Modifier.size(28.dp), color = Color.White, strokeWidth = 2.5.dp)
         }
     }

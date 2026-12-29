@@ -4,11 +4,13 @@ import com.quizmaker.android.core.network.AppResult
 import com.quizmaker.android.core.network.safeCall
 import com.quizmaker.android.data.remote.dto.CertificateDesignDto
 import com.quizmaker.android.data.remote.dto.CertificateDesignUpsertDto
+import com.quizmaker.android.data.remote.dto.CertificateTemplateSummary
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
+import kotlinx.serialization.json.JsonObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -37,6 +39,51 @@ class CertificateRepository @Inject constructor(
         supabase.from("certificate_designs")
             .select(designColumns) { filter { eq("user_id", userId) } }
             .decodeSingleOrNull<CertificateDesignDto>()
+    }
+
+    suspend fun listTemplates(userId: String): AppResult<List<CertificateTemplateSummary>> = safeCall {
+        supabase.from("certificate_templates")
+            .select(Columns.raw("id,name,updated_at")) { filter { eq("user_id", userId) } }
+            .decodeList<CertificateTemplateSummary>()
+            .sortedBy { it.name.lowercase() }
+    }
+
+    internal suspend fun deleteTemplate(userId: String, id: String) {
+        supabase.from("certificate_templates").delete {
+            filter { eq("id", id); eq("user_id", userId) }
+            select(Columns.raw("id"))
+        }.decodeSingle<JsonObject>()
+    }
+
+    internal suspend fun loadTemplate(userId: String, id: String): JsonObject =
+        supabase.from("certificate_templates").select {
+            filter { eq("id", id); eq("user_id", userId) }
+        }.decodeSingle()
+
+    internal suspend fun saveTemplate(userId: String, design: JsonObject): JsonObject {
+        val name = design.text("name").trim()
+        if (name.isEmpty()) throw StudioFailure("Enter a template name.")
+        val id = design.text("id")
+        val payload = JsonObject(design.filterKeys { it !in setOf("created_at", "updated_at") })
+            .with("user_id", userId).with("name", name).with("updated_at", java.time.Instant.now().toString())
+        val query = if (design.text("updated_at").isEmpty()) supabase.from("certificate_templates").insert(payload) { select() }
+        else supabase.from("certificate_templates").update(JsonObject(payload - "id" - "user_id")) {
+            filter { eq("id", id); eq("user_id", userId); eq("updated_at", design.text("updated_at")) }
+            select()
+        }
+        return query.decodeSingleOrNull() ?: throw StudioFailure("This template changed on another device. Reopen it before saving.")
+    }
+
+    suspend fun getQuizDesign(userId: String, templateId: String?): AppResult<CertificateDesignDto?> {
+        if (templateId == null) return getDesign(userId)
+        return safeCall {
+            // Select only the design fields exposed to a participant by the shared RLS policies.
+            supabase.from("certificate_templates")
+                .select(Columns.raw("id,title,body_text,company_name,signer_name,signer_role,logo_url,signature_url,issue_date_label,template")) {
+                    filter { eq("id", templateId) }
+                }
+                .decodeSingleOrNull<CertificateDesignDto>()
+        }
     }
 
     suspend fun upsertDesign(userId: String, design: CertificateDesignDto): AppResult<Unit> = safeCall {

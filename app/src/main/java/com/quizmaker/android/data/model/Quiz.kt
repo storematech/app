@@ -46,9 +46,17 @@ data class Quiz(
     /** 'public' | 'all_learners' | 'group' — mirrors the web app's CreateQuiz.tsx visibilityType.
      *  'public' (the default) is today's only behavior: anyone with the share link can take it. */
     val visibilityType: String = "public",
-    val assignedGroupId: String? = null
+    val assignedGroupId: String? = null,
+    val certificateTemplateId: String? = null,
+    val coverImageUrl: String? = null,
+    val showAnswerImmediately: Boolean? = null
 ) {
-    val shareUrl: String get() = "${BuildConfig.SHARE_BASE_URL}/take-quiz/$shareId"
+    val shareUrl: String get() = "${BuildConfig.QUIZ_SHARE_BASE_URL}/take-quiz/$shareId"
+
+    fun immediateAnswerFor(question: Question): QuestionOption? {
+        if (question.type != QuestionType.SINGLE_CHOICE || !(showAnswerImmediately ?: question.showAnswerImmediately)) return null
+        return question.options.firstOrNull { it.isCorrect }
+    }
 }
 
 /** Bundles the fields collected across the Create Quiz stepper into one payload for QuizRepository.createQuiz(). */
@@ -81,7 +89,11 @@ data class NewQuizSpec(
     val startsAt: Instant? = null,
     val endsAt: Instant? = null,
     val visibilityType: String = "public",
-    val assignedGroupId: String? = null
+    val assignedGroupId: String? = null,
+    val certificateTemplateId: String? = null,
+    val updateCertificateTemplate: Boolean = false,
+    val coverImageUrl: String? = null,
+    val updateCoverImage: Boolean = false
 )
 
 fun QuizDto.toDomain(): Quiz = Quiz(
@@ -117,5 +129,8 @@ fun QuizDto.toDomain(): Quiz = Quiz(
     startsAt = startsAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
     endsAt = endsAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
     visibilityType = visibilityType ?: "public",
-    assignedGroupId = assignedGroupId
+    assignedGroupId = assignedGroupId,
+    certificateTemplateId = certificateTemplateId,
+    coverImageUrl = coverImageUrl,
+    showAnswerImmediately = showAnswerImmediately
 )

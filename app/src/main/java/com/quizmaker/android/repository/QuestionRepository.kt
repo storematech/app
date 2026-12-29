@@ -14,6 +14,8 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -84,13 +86,27 @@ class QuestionRepository @Inject constructor(
             ) { select() }
             .decodeSingle<QuestionDto>()
 
-        val insertedOptions = if (options.isNotEmpty()) {
-            supabase.from("options")
+        val insertedOptions = try {
+            if (options.isEmpty()) emptyList() else supabase.from("options")
                 .insert(options.map { (optionText, isCorrect) ->
                     OptionInsertDto(questionId = created.id, text = optionText, isCorrect = isCorrect)
                 }) { select() }
                 .decodeList<OptionDto>()
-        } else emptyList()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            try {
+                supabase.from("questions").delete {
+                    filter { eq("id", created.id); eq("created_by", userId) }
+                    select(Columns.raw("id"))
+                }.decodeSingle<JsonObject>()
+            } catch (cleanup: CancellationException) {
+                throw cleanup
+            } catch (_: Exception) {
+                throw IllegalStateException("Could not save the options. Check Question Bank for the incomplete question before retrying.")
+            }
+            throw error
+        }
 
         created.copy(options = insertedOptions).toDomain()
     }

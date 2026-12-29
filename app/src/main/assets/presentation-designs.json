@@ -1,0 +1,2943 @@
+{
+  "themes": [
+    {
+      "id": "chalkboard",
+      "name": "Chalkboard",
+      "category": "Classroom",
+      "background": "142F29",
+      "ink": "F3F8EF",
+      "muted": "C3DDD2",
+      "accent": "D9EF87",
+      "surface": "23453A",
+      "motif": "grid",
+      "font": "Arial",
+      "shapes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0.12,
+          "h": 100,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 9,
+          "y": 0,
+          "w": 0.12,
+          "h": 100,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 18,
+          "y": 0,
+          "w": 0.12,
+          "h": 100,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 27,
+          "y": 0,
+          "w": 0.12,
+          "h": 100,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 36,
+          "y": 0,
+          "w": 0.12,
+          "h": 100,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 45,
+          "y": 0,
+          "w": 0.12,
+          "h": 100,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 54,
+          "y": 0,
+          "w": 0.12,
+          "h": 100,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 63,
+          "y": 0,
+          "w": 0.12,
+          "h": 100,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 72,
+          "y": 0,
+          "w": 0.12,
+          "h": 100,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 81,
+          "y": 0,
+          "w": 0.12,
+          "h": 100,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 90,
+          "y": 0,
+          "w": 0.12,
+          "h": 100,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 99,
+          "y": 0,
+          "w": 0.12,
+          "h": 100,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 100,
+          "h": 0.17,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 11,
+          "w": 100,
+          "h": 0.17,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 22,
+          "w": 100,
+          "h": 0.17,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 33,
+          "w": 100,
+          "h": 0.17,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 44,
+          "w": 100,
+          "h": 0.17,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 55,
+          "w": 100,
+          "h": 0.17,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 66,
+          "w": 100,
+          "h": 0.17,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 77,
+          "w": 100,
+          "h": 0.17,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 88,
+          "w": 100,
+          "h": 0.17,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 99,
+          "w": 100,
+          "h": 0.17,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 6,
+          "h": 1.05,
+          "fill": "D9EF87",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "notebook",
+      "name": "Notebook",
+      "category": "Classroom",
+      "background": "FBF7ED",
+      "ink": "242F51",
+      "muted": "505F77",
+      "accent": "5752BF",
+      "surface": "E8E5F8",
+      "motif": "lines",
+      "font": "Georgia",
+      "shapes": [
+        {
+          "x": 0,
+          "y": 5,
+          "w": 100,
+          "h": 0.18,
+          "fill": "E8E5F8",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 14.5,
+          "w": 100,
+          "h": 0.18,
+          "fill": "E8E5F8",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 24,
+          "w": 100,
+          "h": 0.18,
+          "fill": "E8E5F8",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 33.5,
+          "w": 100,
+          "h": 0.18,
+          "fill": "E8E5F8",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 43,
+          "w": 100,
+          "h": 0.18,
+          "fill": "E8E5F8",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 52.5,
+          "w": 100,
+          "h": 0.18,
+          "fill": "E8E5F8",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 62,
+          "w": 100,
+          "h": 0.18,
+          "fill": "E8E5F8",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 71.5,
+          "w": 100,
+          "h": 0.18,
+          "fill": "E8E5F8",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 81,
+          "w": 100,
+          "h": 0.18,
+          "fill": "E8E5F8",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 90.5,
+          "w": 100,
+          "h": 0.18,
+          "fill": "E8E5F8",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 100,
+          "w": 100,
+          "h": 0.18,
+          "fill": "E8E5F8",
+          "kind": "rect"
+        },
+        {
+          "x": 4.8,
+          "y": 0,
+          "w": 0.18,
+          "h": 100,
+          "fill": "E8E5F8",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 6,
+          "h": 1.05,
+          "fill": "5752BF",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "science-lab",
+      "name": "Science Lab",
+      "category": "STEM",
+      "background": "101C39",
+      "ink": "EFF4FF",
+      "muted": "B6C5DF",
+      "accent": "7DEBD1",
+      "surface": "1B3150",
+      "motif": "dots",
+      "font": "Arial",
+      "shapes": [
+        {
+          "x": 86,
+          "y": 6,
+          "w": 0.6,
+          "h": 1.07,
+          "fill": "7DEBD1",
+          "kind": "ellipse"
+        },
+        {
+          "x": 88.1,
+          "y": 6,
+          "w": 0.6,
+          "h": 1.07,
+          "fill": "7DEBD1",
+          "kind": "ellipse"
+        },
+        {
+          "x": 90.2,
+          "y": 6,
+          "w": 0.6,
+          "h": 1.07,
+          "fill": "7DEBD1",
+          "kind": "ellipse"
+        },
+        {
+          "x": 92.3,
+          "y": 6,
+          "w": 0.6,
+          "h": 1.07,
+          "fill": "7DEBD1",
+          "kind": "ellipse"
+        },
+        {
+          "x": 86,
+          "y": 9.74,
+          "w": 0.6,
+          "h": 1.07,
+          "fill": "7DEBD1",
+          "kind": "ellipse"
+        },
+        {
+          "x": 88.1,
+          "y": 9.74,
+          "w": 0.6,
+          "h": 1.07,
+          "fill": "7DEBD1",
+          "kind": "ellipse"
+        },
+        {
+          "x": 90.2,
+          "y": 9.74,
+          "w": 0.6,
+          "h": 1.07,
+          "fill": "7DEBD1",
+          "kind": "ellipse"
+        },
+        {
+          "x": 92.3,
+          "y": 9.74,
+          "w": 0.6,
+          "h": 1.07,
+          "fill": "7DEBD1",
+          "kind": "ellipse"
+        },
+        {
+          "x": 86,
+          "y": 13.48,
+          "w": 0.6,
+          "h": 1.07,
+          "fill": "7DEBD1",
+          "kind": "ellipse"
+        },
+        {
+          "x": 88.1,
+          "y": 13.48,
+          "w": 0.6,
+          "h": 1.07,
+          "fill": "7DEBD1",
+          "kind": "ellipse"
+        },
+        {
+          "x": 90.2,
+          "y": 13.48,
+          "w": 0.6,
+          "h": 1.07,
+          "fill": "7DEBD1",
+          "kind": "ellipse"
+        },
+        {
+          "x": 92.3,
+          "y": 13.48,
+          "w": 0.6,
+          "h": 1.07,
+          "fill": "7DEBD1",
+          "kind": "ellipse"
+        },
+        {
+          "x": 86,
+          "y": 17.22,
+          "w": 0.6,
+          "h": 1.07,
+          "fill": "7DEBD1",
+          "kind": "ellipse"
+        },
+        {
+          "x": 88.1,
+          "y": 17.22,
+          "w": 0.6,
+          "h": 1.07,
+          "fill": "7DEBD1",
+          "kind": "ellipse"
+        },
+        {
+          "x": 90.2,
+          "y": 17.22,
+          "w": 0.6,
+          "h": 1.07,
+          "fill": "7DEBD1",
+          "kind": "ellipse"
+        },
+        {
+          "x": 92.3,
+          "y": 17.22,
+          "w": 0.6,
+          "h": 1.07,
+          "fill": "7DEBD1",
+          "kind": "ellipse"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 6,
+          "h": 1.05,
+          "fill": "7DEBD1",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "storybook",
+      "name": "Storybook",
+      "category": "Humanities",
+      "background": "FFF0F4",
+      "ink": "47203A",
+      "muted": "694760",
+      "accent": "A33666",
+      "surface": "F7D8E5",
+      "motif": "orbit",
+      "font": "Georgia",
+      "shapes": [
+        {
+          "x": 91,
+          "y": 1,
+          "w": 8,
+          "h": 14.23,
+          "fill": "F7D8E5",
+          "kind": "ellipse"
+        },
+        {
+          "x": 88,
+          "y": 4,
+          "w": 3,
+          "h": 5.33,
+          "fill": "A33666",
+          "kind": "ellipse"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 5,
+          "h": 1.05,
+          "fill": "A33666",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "atlas",
+      "name": "Atlas",
+      "category": "Nature",
+      "background": "F3EDDC",
+      "ink": "29382D",
+      "muted": "516454",
+      "accent": "794424",
+      "surface": "E1DCC7",
+      "motif": "frame",
+      "font": "Georgia",
+      "shapes": [
+        {
+          "x": 2.3,
+          "y": 4,
+          "w": 95.4,
+          "h": 0.25,
+          "fill": "E1DCC7",
+          "kind": "rect"
+        },
+        {
+          "x": 2.3,
+          "y": 95.75,
+          "w": 95.4,
+          "h": 0.25,
+          "fill": "E1DCC7",
+          "kind": "rect"
+        },
+        {
+          "x": 2.3,
+          "y": 4,
+          "w": 0.14,
+          "h": 92,
+          "fill": "E1DCC7",
+          "kind": "rect"
+        },
+        {
+          "x": 97.56,
+          "y": 4,
+          "w": 0.14,
+          "h": 92,
+          "fill": "E1DCC7",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 6,
+          "h": 1.05,
+          "fill": "794424",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "art-class",
+      "name": "Art Class",
+      "category": "Creative",
+      "background": "FFF6E9",
+      "ink": "282054",
+      "muted": "584A75",
+      "accent": "793488",
+      "surface": "F4DDBE",
+      "motif": "blocks",
+      "font": "Arial",
+      "shapes": [
+        {
+          "x": 90,
+          "y": 0,
+          "w": 10,
+          "h": 9,
+          "fill": "F4DDBE",
+          "kind": "rect"
+        },
+        {
+          "x": 96,
+          "y": 0,
+          "w": 4,
+          "h": 4,
+          "fill": "793488",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 5,
+          "h": 1.05,
+          "fill": "793488",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "math-grid",
+      "name": "Math Grid",
+      "category": "STEM",
+      "background": "ECF5FE",
+      "ink": "122B56",
+      "muted": "385576",
+      "accent": "1558AA",
+      "surface": "D7E6FA",
+      "motif": "graph",
+      "font": "Arial",
+      "shapes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0.18,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 5.56,
+          "y": 0,
+          "w": 0.07,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 11.12,
+          "y": 0,
+          "w": 0.07,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 16.68,
+          "y": 0,
+          "w": 0.18,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 22.24,
+          "y": 0,
+          "w": 0.07,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 27.799999999999997,
+          "y": 0,
+          "w": 0.07,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 33.36,
+          "y": 0,
+          "w": 0.18,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 38.919999999999995,
+          "y": 0,
+          "w": 0.07,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 44.48,
+          "y": 0,
+          "w": 0.07,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 50.04,
+          "y": 0,
+          "w": 0.18,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 55.599999999999994,
+          "y": 0,
+          "w": 0.07,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 61.16,
+          "y": 0,
+          "w": 0.07,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 66.72,
+          "y": 0,
+          "w": 0.18,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 72.28,
+          "y": 0,
+          "w": 0.07,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 77.83999999999999,
+          "y": 0,
+          "w": 0.07,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 83.39999999999999,
+          "y": 0,
+          "w": 0.18,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 88.96,
+          "y": 0,
+          "w": 0.07,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 94.52,
+          "y": 0,
+          "w": 0.07,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 100.08,
+          "y": 0,
+          "w": 0.18,
+          "h": 100,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 100,
+          "h": 0.25,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 8.33,
+          "w": 100,
+          "h": 0.1,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 16.66,
+          "w": 100,
+          "h": 0.1,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 24.990000000000002,
+          "w": 100,
+          "h": 0.25,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 33.32,
+          "w": 100,
+          "h": 0.1,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 41.65,
+          "w": 100,
+          "h": 0.1,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 49.980000000000004,
+          "w": 100,
+          "h": 0.25,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 58.31,
+          "w": 100,
+          "h": 0.1,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 66.64,
+          "w": 100,
+          "h": 0.1,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 74.97,
+          "w": 100,
+          "h": 0.25,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 83.3,
+          "w": 100,
+          "h": 0.1,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 91.63,
+          "w": 100,
+          "h": 0.1,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 99.96000000000001,
+          "w": 100,
+          "h": 0.25,
+          "fill": "D7E6FA",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 6,
+          "h": 1.05,
+          "fill": "1558AA",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "ocean-study",
+      "name": "Ocean Study",
+      "category": "Nature",
+      "background": "102D42",
+      "ink": "EDFDFF",
+      "muted": "B8DEE5",
+      "accent": "79EBED",
+      "surface": "1C4359",
+      "motif": "waves",
+      "font": "Arial",
+      "shapes": [
+        {
+          "x": 0,
+          "y": 94,
+          "w": 100,
+          "h": 6,
+          "fill": "1C4359",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 92,
+          "w": 73,
+          "h": 2,
+          "fill": "1C4359",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 90,
+          "w": 45,
+          "h": 2,
+          "fill": "1C4359",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 6,
+          "h": 1.05,
+          "fill": "79EBED",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "sunrise",
+      "name": "Sunrise",
+      "category": "Nature",
+      "background": "FFF1DF",
+      "ink": "48271F",
+      "muted": "6B473C",
+      "accent": "A64023",
+      "surface": "FADCC2",
+      "motif": "sun",
+      "font": "Georgia",
+      "shapes": [
+        {
+          "x": 88,
+          "y": 1,
+          "w": 10,
+          "h": 17.78,
+          "fill": "FADCC2",
+          "kind": "ellipse"
+        },
+        {
+          "x": 91,
+          "y": 6.33,
+          "w": 4,
+          "h": 7.11,
+          "fill": "A64023",
+          "kind": "ellipse"
+        },
+        {
+          "x": 0,
+          "y": 96,
+          "w": 100,
+          "h": 4,
+          "fill": "FADCC2",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 5,
+          "h": 1.05,
+          "fill": "A64023",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "modern-lecture",
+      "name": "Modern Lecture",
+      "category": "Classroom",
+      "background": "212233",
+      "ink": "F9F6FF",
+      "muted": "D3CBE5",
+      "accent": "DBB8FE",
+      "surface": "37344E",
+      "motif": "rail",
+      "font": "Arial",
+      "shapes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 4,
+          "h": 100,
+          "fill": "37344E",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0.48,
+          "h": 100,
+          "fill": "DBB8FE",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 6,
+          "h": 1.05,
+          "fill": "DBB8FE",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "paper-stack",
+      "name": "Paper Stack",
+      "category": "Classroom",
+      "background": "FDF8EA",
+      "ink": "2C251A",
+      "muted": "5B4A32",
+      "accent": "9D5128",
+      "surface": "F0E1BE",
+      "motif": "tabs",
+      "font": "Georgia",
+      "shapes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 100,
+          "h": 7,
+          "fill": "F0E1BE",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 0,
+          "w": 16,
+          "h": 7,
+          "fill": "9D5128",
+          "kind": "rect"
+        },
+        {
+          "x": 9,
+          "y": 91,
+          "w": 82,
+          "h": 1,
+          "fill": "F0E1BE",
+          "kind": "rect"
+        },
+        {
+          "x": 11,
+          "y": 95,
+          "w": 78,
+          "h": 1,
+          "fill": "F0E1BE",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "ivy-lecture",
+      "name": "Ivy Lecture",
+      "category": "Classroom",
+      "background": "182F2A",
+      "ink": "FFF5E0",
+      "muted": "CFDECD",
+      "accent": "F0CB7E",
+      "surface": "284B40",
+      "motif": "corners",
+      "font": "Georgia",
+      "shapes": [
+        {
+          "x": 3,
+          "y": 5,
+          "w": 8,
+          "h": 0.55,
+          "fill": "F0CB7E",
+          "kind": "rect"
+        },
+        {
+          "x": 3,
+          "y": 5,
+          "w": 0.3,
+          "h": 12,
+          "fill": "F0CB7E",
+          "kind": "rect"
+        },
+        {
+          "x": 89,
+          "y": 94.45,
+          "w": 8,
+          "h": 0.55,
+          "fill": "F0CB7E",
+          "kind": "rect"
+        },
+        {
+          "x": 96.7,
+          "y": 83,
+          "w": 0.3,
+          "h": 12,
+          "fill": "F0CB7E",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "minimal-slate",
+      "name": "Minimal Slate",
+      "category": "Classroom",
+      "background": "F2F5F7",
+      "ink": "212C40",
+      "muted": "495870",
+      "accent": "455B85",
+      "surface": "DFE7F0",
+      "motif": "rule",
+      "font": "Arial",
+      "shapes": [
+        {
+          "x": 7,
+          "y": 10,
+          "w": 86,
+          "h": 0.35,
+          "fill": "DFE7F0",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 9.72,
+          "w": 14,
+          "h": 0.9,
+          "fill": "455B85",
+          "kind": "rect"
+        },
+        {
+          "x": 88,
+          "y": 93,
+          "w": 5,
+          "h": 0.8,
+          "fill": "455B85",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "linen-notes",
+      "name": "Linen Notes",
+      "category": "Classroom",
+      "background": "F9F4EE",
+      "ink": "30283B",
+      "muted": "5B4D67",
+      "accent": "835A9E",
+      "surface": "E9E0EB",
+      "motif": "stitch",
+      "font": "Georgia",
+      "shapes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 5,
+          "h": 100,
+          "fill": "E9E0EB",
+          "kind": "rect"
+        },
+        {
+          "x": 2.2,
+          "y": 8,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "835A9E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 2.2,
+          "y": 18,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "835A9E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 2.2,
+          "y": 28,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "835A9E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 2.2,
+          "y": 38,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "835A9E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 2.2,
+          "y": 48,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "835A9E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 2.2,
+          "y": 58,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "835A9E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 2.2,
+          "y": 68,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "835A9E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 2.2,
+          "y": 78,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "835A9E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 2.2,
+          "y": 88,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "835A9E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 5,
+          "h": 0.9,
+          "fill": "835A9E",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "retro-classroom",
+      "name": "Retro Classroom",
+      "category": "Classroom",
+      "background": "FFF1DA",
+      "ink": "442821",
+      "muted": "634536",
+      "accent": "A84F36",
+      "surface": "F3DBAF",
+      "motif": "arch",
+      "font": "Trebuchet MS",
+      "shapes": [
+        {
+          "x": 86,
+          "y": 0,
+          "w": 14,
+          "h": 25,
+          "fill": "F3DBAF",
+          "kind": "ellipse"
+        },
+        {
+          "x": 89.5,
+          "y": 4,
+          "w": 10.5,
+          "h": 18.7,
+          "fill": "A84F36",
+          "kind": "ellipse"
+        },
+        {
+          "x": 92.5,
+          "y": 8,
+          "w": 7.5,
+          "h": 13.3,
+          "fill": "FFF1DA",
+          "kind": "ellipse"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 5,
+          "h": 0.9,
+          "fill": "A84F36",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "blueprint",
+      "name": "Blueprint",
+      "category": "STEM",
+      "background": "122D62",
+      "ink": "EDF7FF",
+      "muted": "BCD8F5",
+      "accent": "7BDEFF",
+      "surface": "25467D",
+      "motif": "crosshair",
+      "font": "Courier New",
+      "shapes": [
+        {
+          "x": 87,
+          "y": 4,
+          "w": 10,
+          "h": 17.8,
+          "fill": "25467D",
+          "kind": "ellipse"
+        },
+        {
+          "x": 91.85,
+          "y": 3,
+          "w": 0.3,
+          "h": 19.8,
+          "fill": "7BDEFF",
+          "kind": "rect"
+        },
+        {
+          "x": 86.5,
+          "y": 12.7,
+          "w": 11,
+          "h": 0.45,
+          "fill": "7BDEFF",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 3,
+          "h": 1.05,
+          "fill": "7BDEFF",
+          "kind": "rect"
+        },
+        {
+          "x": 11,
+          "y": 10,
+          "w": 2,
+          "h": 1.05,
+          "fill": "25467D",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "circuit-lab",
+      "name": "Circuit Lab",
+      "category": "STEM",
+      "background": "102E34",
+      "ink": "F0FCFC",
+      "muted": "B1DBD9",
+      "accent": "60ECCC",
+      "surface": "21474C",
+      "motif": "circuit",
+      "font": "Trebuchet MS",
+      "shapes": [
+        {
+          "x": 81,
+          "y": 6,
+          "w": 14,
+          "h": 0.44,
+          "fill": "60ECCC",
+          "kind": "rect"
+        },
+        {
+          "x": 94.7,
+          "y": 6,
+          "w": 0.3,
+          "h": 13,
+          "fill": "60ECCC",
+          "kind": "rect"
+        },
+        {
+          "x": 87,
+          "y": 11,
+          "w": 4,
+          "h": 0.44,
+          "fill": "21474C",
+          "kind": "rect"
+        },
+        {
+          "x": 90.7,
+          "y": 11,
+          "w": 0.3,
+          "h": 9,
+          "fill": "21474C",
+          "kind": "rect"
+        },
+        {
+          "x": 80.2,
+          "y": 5.65,
+          "w": 0.8,
+          "h": 1.42,
+          "fill": "60ECCC",
+          "kind": "ellipse"
+        },
+        {
+          "x": 94.43,
+          "y": 18.5,
+          "w": 0.8,
+          "h": 1.42,
+          "fill": "60ECCC",
+          "kind": "ellipse"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 6,
+          "h": 1.05,
+          "fill": "60ECCC",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "data-brief",
+      "name": "Data Brief",
+      "category": "STEM",
+      "background": "F1F5FF",
+      "ink": "1C2A41",
+      "muted": "465875",
+      "accent": "2F59AB",
+      "surface": "DDE7FA",
+      "motif": "histogram",
+      "font": "Arial",
+      "shapes": [
+        {
+          "x": 87,
+          "y": 10,
+          "w": 1.65,
+          "h": 6,
+          "fill": "DDE7FA",
+          "kind": "rect"
+        },
+        {
+          "x": 89.4,
+          "y": 7,
+          "w": 1.65,
+          "h": 9,
+          "fill": "DDE7FA",
+          "kind": "rect"
+        },
+        {
+          "x": 91.8,
+          "y": 4,
+          "w": 1.65,
+          "h": 12,
+          "fill": "2F59AB",
+          "kind": "rect"
+        },
+        {
+          "x": 94.2,
+          "y": 8,
+          "w": 1.65,
+          "h": 8,
+          "fill": "DDE7FA",
+          "kind": "rect"
+        },
+        {
+          "x": 85.5,
+          "y": 16,
+          "w": 12,
+          "h": 0.45,
+          "fill": "2F59AB",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 4,
+          "h": 1.05,
+          "fill": "2F59AB",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "spectrum",
+      "name": "Spectrum",
+      "category": "STEM",
+      "background": "231B42",
+      "ink": "FCF4FF",
+      "muted": "DFD3F7",
+      "accent": "F6A9EF",
+      "surface": "443368",
+      "motif": "swatches",
+      "font": "Verdana",
+      "shapes": [
+        {
+          "x": 90,
+          "y": 3,
+          "w": 8,
+          "h": 14,
+          "fill": "443368",
+          "kind": "rect"
+        },
+        {
+          "x": 94,
+          "y": 0,
+          "w": 6,
+          "h": 10,
+          "fill": "F6A9EF",
+          "kind": "rect"
+        },
+        {
+          "x": 87,
+          "y": 8,
+          "w": 4,
+          "h": 7.1,
+          "fill": "DFD3F7",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 4,
+          "h": 1.1,
+          "fill": "F6A9EF",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "graphite",
+      "name": "Graphite",
+      "category": "STEM",
+      "background": "262B2F",
+      "ink": "F8FAFB",
+      "muted": "D0DCE2",
+      "accent": "B3DE75",
+      "surface": "39444A",
+      "motif": "brackets",
+      "font": "Courier New",
+      "shapes": [
+        {
+          "x": 3,
+          "y": 7,
+          "w": 0.4,
+          "h": 86,
+          "fill": "B3DE75",
+          "kind": "rect"
+        },
+        {
+          "x": 96.6,
+          "y": 7,
+          "w": 0.4,
+          "h": 86,
+          "fill": "B3DE75",
+          "kind": "rect"
+        },
+        {
+          "x": 3,
+          "y": 7,
+          "w": 2.5,
+          "h": 0.65,
+          "fill": "B3DE75",
+          "kind": "rect"
+        },
+        {
+          "x": 3,
+          "y": 92.35,
+          "w": 2.5,
+          "h": 0.65,
+          "fill": "B3DE75",
+          "kind": "rect"
+        },
+        {
+          "x": 94.5,
+          "y": 7,
+          "w": 2.5,
+          "h": 0.65,
+          "fill": "B3DE75",
+          "kind": "rect"
+        },
+        {
+          "x": 94.5,
+          "y": 92.35,
+          "w": 2.5,
+          "h": 0.65,
+          "fill": "B3DE75",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "field-journal",
+      "name": "Field Journal",
+      "category": "Nature",
+      "background": "F1F1D9",
+      "ink": "2C3823",
+      "muted": "475839",
+      "accent": "53712E",
+      "surface": "E0E5C2",
+      "motif": "stitch",
+      "font": "Georgia",
+      "shapes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 5,
+          "h": 100,
+          "fill": "E0E5C2",
+          "kind": "rect"
+        },
+        {
+          "x": 2.2,
+          "y": 8,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "53712E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 2.2,
+          "y": 18,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "53712E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 2.2,
+          "y": 28,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "53712E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 2.2,
+          "y": 38,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "53712E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 2.2,
+          "y": 48,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "53712E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 2.2,
+          "y": 58,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "53712E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 2.2,
+          "y": 68,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "53712E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 2.2,
+          "y": 78,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "53712E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 2.2,
+          "y": 88,
+          "w": 0.55,
+          "h": 1.25,
+          "fill": "53712E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 5,
+          "h": 0.9,
+          "fill": "53712E",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "evergreen",
+      "name": "Evergreen",
+      "category": "Nature",
+      "background": "153228",
+      "ink": "F3FCF1",
+      "muted": "C1DCCA",
+      "accent": "A7DB83",
+      "surface": "2B5140",
+      "motif": "terrace",
+      "font": "Trebuchet MS",
+      "shapes": [
+        {
+          "x": 0,
+          "y": 96,
+          "w": 100,
+          "h": 4,
+          "fill": "2B5140",
+          "kind": "rect"
+        },
+        {
+          "x": 68,
+          "y": 93,
+          "w": 32,
+          "h": 3,
+          "fill": "2B5140",
+          "kind": "rect"
+        },
+        {
+          "x": 83,
+          "y": 90,
+          "w": 17,
+          "h": 3,
+          "fill": "2B5140",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 6,
+          "h": 1.1,
+          "fill": "A7DB83",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "desert-dunes",
+      "name": "Desert Dunes",
+      "category": "Nature",
+      "background": "FFF0DD",
+      "ink": "4C2D27",
+      "muted": "694738",
+      "accent": "B35A37",
+      "surface": "F3D9BF",
+      "motif": "horizon",
+      "font": "Georgia",
+      "shapes": [
+        {
+          "x": 84,
+          "y": 2,
+          "w": 12,
+          "h": 21,
+          "fill": "F3D9BF",
+          "kind": "ellipse"
+        },
+        {
+          "x": 92,
+          "y": 4,
+          "w": 4,
+          "h": 7.1,
+          "fill": "B35A37",
+          "kind": "ellipse"
+        },
+        {
+          "x": 0,
+          "y": 93,
+          "w": 100,
+          "h": 7,
+          "fill": "F3D9BF",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 91,
+          "w": 59,
+          "h": 0.55,
+          "fill": "B35A37",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "glacier",
+      "name": "Glacier",
+      "category": "Nature",
+      "background": "E6F5FA",
+      "ink": "1A384B",
+      "muted": "385968",
+      "accent": "187587",
+      "surface": "CDE8EF",
+      "motif": "panels",
+      "font": "Verdana",
+      "shapes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 4,
+          "h": 100,
+          "fill": "CDE8EF",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0.5,
+          "h": 100,
+          "fill": "187587",
+          "kind": "rect"
+        },
+        {
+          "x": 88,
+          "y": 0,
+          "w": 12,
+          "h": 11,
+          "fill": "CDE8EF",
+          "kind": "rect"
+        },
+        {
+          "x": 91,
+          "y": 10.5,
+          "w": 9,
+          "h": 0.5,
+          "fill": "187587",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 5,
+          "h": 1.05,
+          "fill": "187587",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "rain-garden",
+      "name": "Rain Garden",
+      "category": "Nature",
+      "background": "E9F6F1",
+      "ink": "244038",
+      "muted": "405E54",
+      "accent": "2F7566",
+      "surface": "D1E9DE",
+      "motif": "droplets",
+      "font": "Georgia",
+      "shapes": [
+        {
+          "x": 91,
+          "y": 2,
+          "w": 8,
+          "h": 14.2,
+          "fill": "D1E9DE",
+          "kind": "ellipse"
+        },
+        {
+          "x": 87,
+          "y": 8,
+          "w": 4,
+          "h": 7.1,
+          "fill": "2F7566",
+          "kind": "ellipse"
+        },
+        {
+          "x": 94,
+          "y": 14,
+          "w": 3,
+          "h": 5.3,
+          "fill": "2F7566",
+          "kind": "ellipse"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 4,
+          "h": 1.05,
+          "fill": "2F7566",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "archive",
+      "name": "Archive",
+      "category": "Humanities",
+      "background": "F7F0E1",
+      "ink": "3D2A21",
+      "muted": "624B3B",
+      "accent": "875939",
+      "surface": "E7D7BA",
+      "motif": "tabs",
+      "font": "Georgia",
+      "shapes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 100,
+          "h": 7,
+          "fill": "E7D7BA",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 0,
+          "w": 16,
+          "h": 7,
+          "fill": "875939",
+          "kind": "rect"
+        },
+        {
+          "x": 9,
+          "y": 91,
+          "w": 82,
+          "h": 1,
+          "fill": "E7D7BA",
+          "kind": "rect"
+        },
+        {
+          "x": 11,
+          "y": 95,
+          "w": 78,
+          "h": 1,
+          "fill": "E7D7BA",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "antiquity",
+      "name": "Antiquity",
+      "category": "Humanities",
+      "background": "453124",
+      "ink": "FFF7E6",
+      "muted": "EDDDCC",
+      "accent": "EDBC7F",
+      "surface": "5C4331",
+      "motif": "arch",
+      "font": "Georgia",
+      "shapes": [
+        {
+          "x": 86,
+          "y": 0,
+          "w": 14,
+          "h": 25,
+          "fill": "5C4331",
+          "kind": "ellipse"
+        },
+        {
+          "x": 89.5,
+          "y": 4,
+          "w": 10.5,
+          "h": 18.7,
+          "fill": "EDBC7F",
+          "kind": "ellipse"
+        },
+        {
+          "x": 92.5,
+          "y": 8,
+          "w": 7.5,
+          "h": 13.3,
+          "fill": "453124",
+          "kind": "ellipse"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 5,
+          "h": 0.9,
+          "fill": "EDBC7F",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "editorial",
+      "name": "Editorial",
+      "category": "Humanities",
+      "background": "F9F5F2",
+      "ink": "342328",
+      "muted": "655057",
+      "accent": "A33250",
+      "surface": "EFE1E5",
+      "motif": "rule",
+      "font": "Georgia",
+      "shapes": [
+        {
+          "x": 7,
+          "y": 10,
+          "w": 86,
+          "h": 0.35,
+          "fill": "EFE1E5",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 9.72,
+          "w": 14,
+          "h": 0.9,
+          "fill": "A33250",
+          "kind": "rect"
+        },
+        {
+          "x": 88,
+          "y": 93,
+          "w": 5,
+          "h": 0.8,
+          "fill": "A33250",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "literary-review",
+      "name": "Literary Review",
+      "category": "Humanities",
+      "background": "362546",
+      "ink": "FFF5F7",
+      "muted": "E9D2EB",
+      "accent": "F6B8C7",
+      "surface": "50395E",
+      "motif": "corners",
+      "font": "Georgia",
+      "shapes": [
+        {
+          "x": 3,
+          "y": 5,
+          "w": 8,
+          "h": 0.55,
+          "fill": "F6B8C7",
+          "kind": "rect"
+        },
+        {
+          "x": 3,
+          "y": 5,
+          "w": 0.3,
+          "h": 12,
+          "fill": "F6B8C7",
+          "kind": "rect"
+        },
+        {
+          "x": 89,
+          "y": 94.45,
+          "w": 8,
+          "h": 0.55,
+          "fill": "F6B8C7",
+          "kind": "rect"
+        },
+        {
+          "x": 96.7,
+          "y": 83,
+          "w": 0.3,
+          "h": 12,
+          "fill": "F6B8C7",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "museum",
+      "name": "Museum",
+      "category": "Humanities",
+      "background": "F1F2E8",
+      "ink": "263222",
+      "muted": "465745",
+      "accent": "426A55",
+      "surface": "DDE7DA",
+      "motif": "gallery",
+      "font": "Georgia",
+      "shapes": [
+        {
+          "x": 84,
+          "y": 0,
+          "w": 16,
+          "h": 13,
+          "fill": "DDE7DA",
+          "kind": "rect"
+        },
+        {
+          "x": 90,
+          "y": 3,
+          "w": 10,
+          "h": 8,
+          "fill": "426A55",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 90,
+          "w": 10,
+          "h": 10,
+          "fill": "DDE7DA",
+          "kind": "rect"
+        },
+        {
+          "x": 3,
+          "y": 94,
+          "w": 7,
+          "h": 1.05,
+          "fill": "426A55",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 4,
+          "h": 1.05,
+          "fill": "426A55",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "collage",
+      "name": "Collage",
+      "category": "Creative",
+      "background": "FFF5EC",
+      "ink": "452B43",
+      "muted": "654B60",
+      "accent": "A54076",
+      "surface": "F6DDE5",
+      "motif": "gallery",
+      "font": "Trebuchet MS",
+      "shapes": [
+        {
+          "x": 84,
+          "y": 0,
+          "w": 16,
+          "h": 13,
+          "fill": "F6DDE5",
+          "kind": "rect"
+        },
+        {
+          "x": 90,
+          "y": 3,
+          "w": 10,
+          "h": 8,
+          "fill": "A54076",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 90,
+          "w": 10,
+          "h": 10,
+          "fill": "F6DDE5",
+          "kind": "rect"
+        },
+        {
+          "x": 3,
+          "y": 94,
+          "w": 7,
+          "h": 1.05,
+          "fill": "A54076",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 4,
+          "h": 1.05,
+          "fill": "A54076",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "neon-workshop",
+      "name": "Neon Workshop",
+      "category": "Creative",
+      "background": "201932",
+      "ink": "FBF3FE",
+      "muted": "DAD3EF",
+      "accent": "D5F779",
+      "surface": "3B3250",
+      "motif": "brackets",
+      "font": "Arial",
+      "shapes": [
+        {
+          "x": 3,
+          "y": 7,
+          "w": 0.4,
+          "h": 86,
+          "fill": "D5F779",
+          "kind": "rect"
+        },
+        {
+          "x": 96.6,
+          "y": 7,
+          "w": 0.4,
+          "h": 86,
+          "fill": "D5F779",
+          "kind": "rect"
+        },
+        {
+          "x": 3,
+          "y": 7,
+          "w": 2.5,
+          "h": 0.65,
+          "fill": "D5F779",
+          "kind": "rect"
+        },
+        {
+          "x": 3,
+          "y": 92.35,
+          "w": 2.5,
+          "h": 0.65,
+          "fill": "D5F779",
+          "kind": "rect"
+        },
+        {
+          "x": 94.5,
+          "y": 7,
+          "w": 2.5,
+          "h": 0.65,
+          "fill": "D5F779",
+          "kind": "rect"
+        },
+        {
+          "x": 94.5,
+          "y": 92.35,
+          "w": 2.5,
+          "h": 0.65,
+          "fill": "D5F779",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "pop-studio",
+      "name": "Pop Studio",
+      "category": "Creative",
+      "background": "FDF0F2",
+      "ink": "492644",
+      "muted": "664762",
+      "accent": "B52C5E",
+      "surface": "F5D8ED",
+      "motif": "droplets",
+      "font": "Verdana",
+      "shapes": [
+        {
+          "x": 91,
+          "y": 2,
+          "w": 8,
+          "h": 14.2,
+          "fill": "F5D8ED",
+          "kind": "ellipse"
+        },
+        {
+          "x": 87,
+          "y": 8,
+          "w": 4,
+          "h": 7.1,
+          "fill": "B52C5E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 94,
+          "y": 14,
+          "w": 3,
+          "h": 5.3,
+          "fill": "B52C5E",
+          "kind": "ellipse"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 4,
+          "h": 1.05,
+          "fill": "B52C5E",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "soft-pastel",
+      "name": "Soft Pastel",
+      "category": "Creative",
+      "background": "F7F3FF",
+      "ink": "3F2D5A",
+      "muted": "5C4A73",
+      "accent": "7655A5",
+      "surface": "E8DDF9",
+      "motif": "horizon",
+      "font": "Georgia",
+      "shapes": [
+        {
+          "x": 84,
+          "y": 2,
+          "w": 12,
+          "h": 21,
+          "fill": "E8DDF9",
+          "kind": "ellipse"
+        },
+        {
+          "x": 92,
+          "y": 4,
+          "w": 4,
+          "h": 7.1,
+          "fill": "7655A5",
+          "kind": "ellipse"
+        },
+        {
+          "x": 0,
+          "y": 93,
+          "w": 100,
+          "h": 7,
+          "fill": "E8DDF9",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 91,
+          "w": 59,
+          "h": 0.55,
+          "fill": "7655A5",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "color-studio",
+      "name": "Color Studio",
+      "category": "Creative",
+      "background": "142842",
+      "ink": "F3F8FF",
+      "muted": "D1DEF6",
+      "accent": "F9CF78",
+      "surface": "273C5D",
+      "motif": "swatches",
+      "font": "Trebuchet MS",
+      "shapes": [
+        {
+          "x": 90,
+          "y": 3,
+          "w": 8,
+          "h": 14,
+          "fill": "273C5D",
+          "kind": "rect"
+        },
+        {
+          "x": 94,
+          "y": 0,
+          "w": 6,
+          "h": 10,
+          "fill": "F9CF78",
+          "kind": "rect"
+        },
+        {
+          "x": 87,
+          "y": 8,
+          "w": 4,
+          "h": 7.1,
+          "fill": "D1DEF6",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 4,
+          "h": 1.1,
+          "fill": "F9CF78",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "executive",
+      "name": "Executive",
+      "category": "Professional",
+      "background": "132744",
+      "ink": "F6F9FF",
+      "muted": "C6D7EE",
+      "accent": "EBC57A",
+      "surface": "263E63",
+      "motif": "panels",
+      "font": "Arial",
+      "shapes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 4,
+          "h": 100,
+          "fill": "263E63",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0.5,
+          "h": 100,
+          "fill": "EBC57A",
+          "kind": "rect"
+        },
+        {
+          "x": 88,
+          "y": 0,
+          "w": 12,
+          "h": 11,
+          "fill": "263E63",
+          "kind": "rect"
+        },
+        {
+          "x": 91,
+          "y": 10.5,
+          "w": 9,
+          "h": 0.5,
+          "fill": "EBC57A",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 5,
+          "h": 1.05,
+          "fill": "EBC57A",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "training-handout",
+      "name": "Training Handout",
+      "category": "Professional",
+      "background": "EDF5F4",
+      "ink": "243839",
+      "muted": "466063",
+      "accent": "216B65",
+      "surface": "D6E9E6",
+      "motif": "ledger",
+      "font": "Arial",
+      "shapes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 100,
+          "h": 6,
+          "fill": "D6E9E6",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 6,
+          "w": 100,
+          "h": 0.4,
+          "fill": "216B65",
+          "kind": "rect"
+        },
+        {
+          "x": 8,
+          "y": 94,
+          "w": 0.25,
+          "h": 6,
+          "fill": "216B65",
+          "kind": "rect"
+        },
+        {
+          "x": 22,
+          "y": 94,
+          "w": 0.25,
+          "h": 6,
+          "fill": "216B65",
+          "kind": "rect"
+        },
+        {
+          "x": 36,
+          "y": 94,
+          "w": 0.25,
+          "h": 6,
+          "fill": "216B65",
+          "kind": "rect"
+        },
+        {
+          "x": 50,
+          "y": 94,
+          "w": 0.25,
+          "h": 6,
+          "fill": "216B65",
+          "kind": "rect"
+        },
+        {
+          "x": 64,
+          "y": 94,
+          "w": 0.25,
+          "h": 6,
+          "fill": "216B65",
+          "kind": "rect"
+        },
+        {
+          "x": 78,
+          "y": 94,
+          "w": 0.25,
+          "h": 6,
+          "fill": "216B65",
+          "kind": "rect"
+        },
+        {
+          "x": 92,
+          "y": 94,
+          "w": 0.25,
+          "h": 6,
+          "fill": "216B65",
+          "kind": "rect"
+        },
+        {
+          "x": 0,
+          "y": 94,
+          "w": 100,
+          "h": 0.4,
+          "fill": "D6E9E6",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "conference",
+      "name": "Conference",
+      "category": "Professional",
+      "background": "252C47",
+      "ink": "F8F9FF",
+      "muted": "D1D9EB",
+      "accent": "99D8F3",
+      "surface": "3D4766",
+      "motif": "crosshair",
+      "font": "Verdana",
+      "shapes": [
+        {
+          "x": 87,
+          "y": 4,
+          "w": 10,
+          "h": 17.8,
+          "fill": "3D4766",
+          "kind": "ellipse"
+        },
+        {
+          "x": 91.85,
+          "y": 3,
+          "w": 0.3,
+          "h": 19.8,
+          "fill": "99D8F3",
+          "kind": "rect"
+        },
+        {
+          "x": 86.5,
+          "y": 12.7,
+          "w": 11,
+          "h": 0.45,
+          "fill": "99D8F3",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 3,
+          "h": 1.05,
+          "fill": "99D8F3",
+          "kind": "rect"
+        },
+        {
+          "x": 11,
+          "y": 10,
+          "w": 2,
+          "h": 1.05,
+          "fill": "3D4766",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "workshop",
+      "name": "Workshop",
+      "category": "Professional",
+      "background": "FFF4DF",
+      "ink": "38301D",
+      "muted": "574C36",
+      "accent": "926421",
+      "surface": "F1DFB2",
+      "motif": "terrace",
+      "font": "Trebuchet MS",
+      "shapes": [
+        {
+          "x": 0,
+          "y": 96,
+          "w": 100,
+          "h": 4,
+          "fill": "F1DFB2",
+          "kind": "rect"
+        },
+        {
+          "x": 68,
+          "y": 93,
+          "w": 32,
+          "h": 3,
+          "fill": "F1DFB2",
+          "kind": "rect"
+        },
+        {
+          "x": 83,
+          "y": 90,
+          "w": 17,
+          "h": 3,
+          "fill": "F1DFB2",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 6,
+          "h": 1.1,
+          "fill": "926421",
+          "kind": "rect"
+        }
+      ]
+    },
+    {
+      "id": "project-review",
+      "name": "Project Review",
+      "category": "Professional",
+      "background": "F2F4FA",
+      "ink": "263148",
+      "muted": "48596F",
+      "accent": "4D579D",
+      "surface": "DFE5F4",
+      "motif": "histogram",
+      "font": "Arial",
+      "shapes": [
+        {
+          "x": 87,
+          "y": 10,
+          "w": 1.65,
+          "h": 6,
+          "fill": "DFE5F4",
+          "kind": "rect"
+        },
+        {
+          "x": 89.4,
+          "y": 7,
+          "w": 1.65,
+          "h": 9,
+          "fill": "DFE5F4",
+          "kind": "rect"
+        },
+        {
+          "x": 91.8,
+          "y": 4,
+          "w": 1.65,
+          "h": 12,
+          "fill": "4D579D",
+          "kind": "rect"
+        },
+        {
+          "x": 94.2,
+          "y": 8,
+          "w": 1.65,
+          "h": 8,
+          "fill": "DFE5F4",
+          "kind": "rect"
+        },
+        {
+          "x": 85.5,
+          "y": 16,
+          "w": 12,
+          "h": 0.45,
+          "fill": "4D579D",
+          "kind": "rect"
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "w": 4,
+          "h": 1.05,
+          "fill": "4D579D",
+          "kind": "rect"
+        }
+      ]
+    }
+  ],
+  "layouts": {
+    "cover": {
+      "shapes": [],
+      "text": [
+        {
+          "x": 10,
+          "y": 23,
+          "w": 80,
+          "h": 31,
+          "field": "title",
+          "content": "",
+          "fontSize": 52,
+          "color": "F3F8EF",
+          "bold": true,
+          "align": "center",
+          "bulleted": false,
+          "runs": []
+        },
+        {
+          "x": 13,
+          "y": 57,
+          "w": 74,
+          "h": 25,
+          "field": "body",
+          "content": "",
+          "fontSize": 26,
+          "color": "F3F8EF",
+          "bold": false,
+          "align": "center",
+          "bulleted": false,
+          "runs": []
+        }
+      ]
+    },
+    "bullets": {
+      "shapes": [],
+      "text": [
+        {
+          "x": 7,
+          "y": 15,
+          "w": 86,
+          "h": 21,
+          "field": "title",
+          "content": "",
+          "fontSize": 36,
+          "color": "F3F8EF",
+          "bold": true,
+          "align": "left",
+          "bulleted": false,
+          "runs": []
+        },
+        {
+          "x": 7,
+          "y": 39,
+          "w": 86,
+          "h": 49,
+          "field": "body",
+          "content": "",
+          "fontSize": 27,
+          "color": "F3F8EF",
+          "bold": false,
+          "align": "left",
+          "bulleted": true,
+          "runs": []
+        }
+      ]
+    },
+    "comparison": {
+      "shapes": [
+        {
+          "x": 7,
+          "y": 40,
+          "w": 41.5,
+          "h": 48,
+          "fill": "23453A",
+          "kind": "rect"
+        },
+        {
+          "x": 51.5,
+          "y": 40,
+          "w": 41.5,
+          "h": 48,
+          "fill": "23453A",
+          "kind": "rect"
+        }
+      ],
+      "text": [
+        {
+          "x": 7,
+          "y": 15,
+          "w": 86,
+          "h": 21,
+          "field": "title",
+          "content": "",
+          "fontSize": 36,
+          "color": "F3F8EF",
+          "bold": true,
+          "align": "left",
+          "bulleted": false,
+          "runs": []
+        },
+        {
+          "x": 9,
+          "y": 44,
+          "w": 37.5,
+          "h": 39,
+          "field": "body",
+          "content": "",
+          "fontSize": 23,
+          "color": "F3F8EF",
+          "bold": false,
+          "align": "left",
+          "bulleted": false,
+          "runs": []
+        },
+        {
+          "x": 53.5,
+          "y": 44,
+          "w": 37.5,
+          "h": 39,
+          "field": "secondary",
+          "content": "",
+          "fontSize": 23,
+          "color": "F3F8EF",
+          "bold": false,
+          "align": "left",
+          "bulleted": false,
+          "runs": []
+        }
+      ]
+    },
+    "image-right": {
+      "shapes": [
+        {
+          "x": 55,
+          "y": 39,
+          "w": 38,
+          "h": 49,
+          "fill": "23453A",
+          "kind": "rect"
+        }
+      ],
+      "text": [
+        {
+          "x": 7,
+          "y": 15,
+          "w": 86,
+          "h": 21,
+          "field": "title",
+          "content": "",
+          "fontSize": 36,
+          "color": "F3F8EF",
+          "bold": true,
+          "align": "left",
+          "bulleted": false,
+          "runs": []
+        },
+        {
+          "x": 7,
+          "y": 40,
+          "w": 44,
+          "h": 47,
+          "field": "body",
+          "content": "",
+          "fontSize": 24,
+          "color": "F3F8EF",
+          "bold": false,
+          "align": "left",
+          "bulleted": false,
+          "runs": []
+        }
+      ],
+      "image": {
+        "x": 55,
+        "y": 39,
+        "w": 38,
+        "h": 49
+      }
+    },
+    "image-left": {
+      "shapes": [
+        {
+          "x": 7,
+          "y": 39,
+          "w": 38,
+          "h": 49,
+          "fill": "23453A",
+          "kind": "rect"
+        }
+      ],
+      "text": [
+        {
+          "x": 7,
+          "y": 15,
+          "w": 86,
+          "h": 21,
+          "field": "title",
+          "content": "",
+          "fontSize": 36,
+          "color": "F3F8EF",
+          "bold": true,
+          "align": "left",
+          "bulleted": false,
+          "runs": []
+        },
+        {
+          "x": 49,
+          "y": 40,
+          "w": 44,
+          "h": 47,
+          "field": "body",
+          "content": "",
+          "fontSize": 24,
+          "color": "F3F8EF",
+          "bold": false,
+          "align": "left",
+          "bulleted": false,
+          "runs": []
+        }
+      ],
+      "image": {
+        "x": 7,
+        "y": 39,
+        "w": 38,
+        "h": 49
+      }
+    },
+    "quote": {
+      "shapes": [],
+      "text": [
+        {
+          "x": 10,
+          "y": 15,
+          "w": 80,
+          "h": 13,
+          "field": "title",
+          "content": "",
+          "fontSize": 27,
+          "color": "F3F8EF",
+          "bold": true,
+          "align": "center",
+          "bulleted": false,
+          "runs": []
+        },
+        {
+          "x": 13,
+          "y": 33,
+          "w": 74,
+          "h": 39,
+          "field": "body",
+          "content": "",
+          "fontSize": 35,
+          "color": "F3F8EF",
+          "bold": true,
+          "align": "center",
+          "bulleted": false,
+          "runs": []
+        },
+        {
+          "x": 13,
+          "y": 76,
+          "w": 74,
+          "h": 12,
+          "field": "secondary",
+          "content": "",
+          "fontSize": 19,
+          "color": "C3DDD2",
+          "bold": false,
+          "align": "center",
+          "bulleted": false,
+          "runs": []
+        }
+      ]
+    }
+  }
+}
