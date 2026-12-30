@@ -59,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -93,6 +94,7 @@ import com.quizmaker.android.data.model.NewQuestionDraft
 import com.quizmaker.android.data.model.QuestionDifficulty
 import com.quizmaker.android.data.model.QuestionImage
 import com.quizmaker.android.data.model.QuestionType
+import com.quizmaker.android.data.model.youtubeVideoId
 import com.quizmaker.android.util.formatPoints
 
 /**
@@ -108,11 +110,15 @@ fun QuestionEditSheet(
     error: String?,
     onUpdateDraft: (transform: (NewQuestionDraft) -> NewQuestionDraft) -> Unit,
     onSave: () -> Unit,
+    onAddAnother: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val editing = draft.editingQuestionId != null
     var grading by rememberSaveable { mutableStateOf(false) }
     val questionScroll = rememberScrollState()
+    LaunchedEffect(isSaving) {
+        if (!isSaving && (draft.passage != null || draft.videoUrl != null) && draft.text.isEmpty()) questionScroll.scrollTo(0)
+    }
     val gradingScroll = rememberScrollState()
     val focus = LocalFocusManager.current
     val saving by rememberUpdatedState(isSaving)
@@ -156,12 +162,19 @@ fun QuestionEditSheet(
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             HorizontalDivider(color = BorderGray)
+            if (!editing && (draft.passage != null || draft.videoUrl != null) && onAddAnother != null) {
+                AddPassageQuestionButton(!isSaving && (draft.passage?.isNotBlank() == true || youtubeVideoId(draft.videoUrl.orEmpty()) != null), video = draft.videoUrl != null) {
+                    focus.clearFocus()
+                    grading = false
+                    onAddAnother()
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FilledTonalButton(onDismiss, Modifier.weight(1f).heightIn(min = 52.dp), enabled = !isSaving,
                     shape = RoundedCornerShape(15.dp), contentPadding = PaddingValues(6.dp)) { Text("Cancel") }
                 Button({
                     focus.clearFocus()
-                    if (draft.text.isBlank()) grading = false
+                    if (draft.text.isBlank() || draft.passage?.isBlank() == true || (draft.videoUrl != null && youtubeVideoId(draft.videoUrl) == null)) grading = false
                     onSave()
                 }, Modifier.weight(2f).heightIn(min = 52.dp), enabled = !isSaving, shape = RoundedCornerShape(15.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = BrandIndigo, contentColor = Color.White),
@@ -206,18 +219,20 @@ private fun QuestionFields(draft: NewQuestionDraft, enabled: Boolean, update: Dr
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) update { it.copy(image = QuestionImage.Picked(uri.toString())) }
     }
-    FieldLabel("Question type")
+    if (!draft.flashcard && draft.passage == null) VideoQuestionFields(draft.videoUrl, enabled) { url -> update { it.copy(videoUrl = url) } }
+    if (!draft.flashcard && draft.videoUrl == null) PassageFields(draft.passage, enabled) { passage -> update { it.copy(passage = passage) } }
+    FieldLabel(if (draft.passage == null && draft.videoUrl == null) "Question type" else "Answer type")
     val types = listOf(QuestionType.SINGLE_CHOICE to "Single choice", QuestionType.MULTI_CHOICE to "Multiple choice",
         QuestionType.FREE_TEXT to "Free text", QuestionType.FILL_IN_BLANK to "Fill in the blanks")
     types.chunked(2).forEach { pair ->
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             pair.forEach { (type, label) ->
-                val active = draft.type == type
+                val active = !draft.flashcard && draft.type == type
                 val ink = if (active) MaterialTheme.colorScheme.primary else TextSecondary
                 val shape = RoundedCornerShape(12.dp)
                 Row(Modifier.weight(1f).clip(shape).background(if (active) BrandIndigoLight else SurfaceWhite)
                     .border(1.dp, if (active) BrandIndigo else BorderGray, shape)
-                    .selectable(active, enabled, Role.RadioButton) { update { it.copy(type = type) } }
+                    .selectable(active, enabled, Role.RadioButton) { update { it.copy(type = type, flashcard = false) } }
                     .heightIn(min = 48.dp).padding(horizontal = 9.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(type.editorIcon(), null, Modifier.size(17.dp), tint = ink)
@@ -227,8 +242,14 @@ private fun QuestionFields(draft: NewQuestionDraft, enabled: Boolean, update: Dr
             }
         }
     }
+    if (draft.passage == null && draft.videoUrl == null) {
+        Spacer(Modifier.height(8.dp))
+        QuestionTypeOption("Flashcard", "Reveal the answer · Ungraded", draft.flashcard, Modifier.fillMaxWidth()) {
+            if (enabled) update { it.copy(type = QuestionType.FREE_TEXT, flashcard = true) }
+        }
+    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        FieldLabel("Question")
+        FieldLabel(if (draft.flashcard) "Front · Question" else "Question")
         TextButton({
             picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }, enabled = enabled) {
@@ -255,7 +276,7 @@ private fun QuestionFields(draft: NewQuestionDraft, enabled: Boolean, update: Dr
     Spacer(Modifier.height(12.dp))
     val single = draft.type == QuestionType.SINGLE_CHOICE
     if (!single && draft.type != QuestionType.MULTI_CHOICE) {
-        FieldLabel("Expected answer")
+        FieldLabel(if (draft.flashcard) "Back · Answer" else "Expected answer")
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(draft.freeTextAnswer, { answer -> update { it.copy(freeTextAnswer = answer) } },
             Modifier.fillMaxWidth(), enabled = enabled, shape = RoundedCornerShape(14.dp))
@@ -329,35 +350,37 @@ private fun GradingFields(draft: NewQuestionDraft, editable: Boolean, onUpdateDr
     }
 
     Spacer(Modifier.height(20.dp))
-    FieldLabel("Scoring")
-    Spacer(Modifier.height(8.dp))
-    Column(Modifier.fillMaxWidth().border(1.dp, BorderGray, RoundedCornerShape(17.dp)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Points", Modifier.weight(1f), color = TextPrimary)
-            PointsStepper("Points", draft.points, { value -> onUpdateDraft { it.copy(points = value) } }, editable)
-        }
-        HorizontalDivider(color = BorderGray)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Ungraded", color = TextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                if (draft.type == QuestionType.FREE_TEXT) {
-                    Text("Leave off to award points manually.", color = TextSecondary, fontSize = 12.sp)
-                }
+    if (!draft.flashcard) {
+        FieldLabel("Scoring")
+        Spacer(Modifier.height(8.dp))
+        Column(Modifier.fillMaxWidth().border(1.dp, BorderGray, RoundedCornerShape(17.dp)).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Points", Modifier.weight(1f), color = TextPrimary)
+                PointsStepper("Points", draft.points, { value -> onUpdateDraft { it.copy(points = value) } }, editable)
             }
-            Switch(draft.isUngraded, { checked -> onUpdateDraft { it.copy(isUngraded = checked) } }, enabled = editable)
-        }
-        HorizontalDivider(color = BorderGray)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Negative marking", Modifier.weight(1f), color = TextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-            Switch(draft.negativePoints > 0, { checked ->
-                onUpdateDraft { it.copy(negativePoints = if (checked) it.points else 0.0) }
-            }, enabled = editable)
-        }
-        if (draft.negativePoints > 0) {
-            Text("Deduct on wrong answer", color = TextSecondary, fontSize = 12.sp)
-            PointsStepper("Negative points", draft.negativePoints,
-                { value -> onUpdateDraft { it.copy(negativePoints = value) } }, editable)
+            HorizontalDivider(color = BorderGray)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Ungraded", color = TextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    if (draft.type == QuestionType.FREE_TEXT) {
+                        Text("Leave off to award points manually.", color = TextSecondary, fontSize = 12.sp)
+                    }
+                }
+                Switch(draft.isUngraded, { checked -> onUpdateDraft { it.copy(isUngraded = checked) } }, enabled = editable)
+            }
+            HorizontalDivider(color = BorderGray)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Negative marking", Modifier.weight(1f), color = TextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                Switch(draft.negativePoints > 0, { checked ->
+                    onUpdateDraft { it.copy(negativePoints = if (checked) it.points else 0.0) }
+                }, enabled = editable)
+            }
+            if (draft.negativePoints > 0) {
+                Text("Deduct on wrong answer", color = TextSecondary, fontSize = 12.sp)
+                PointsStepper("Negative points", draft.negativePoints,
+                    { value -> onUpdateDraft { it.copy(negativePoints = value) } }, editable)
+            }
         }
     }
     Spacer(Modifier.height(12.dp))

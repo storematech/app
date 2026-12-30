@@ -27,8 +27,6 @@ import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -51,10 +49,6 @@ class SessionViewModel @Inject constructor(
     private val analyticsLogger: AnalyticsLogger,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
-
-    fun guideOwner() = authRepository.currentUserId()
-    var guideCountry by androidx.compose.runtime.mutableStateOf<Pair<String,String>?>(null)
-        private set
 
     val sessionStatus: StateFlow<SessionStatus> get() = authRepository.sessionStatus
 
@@ -107,7 +101,6 @@ class SessionViewModel @Inject constructor(
         // PostHog, so if the very first identify() for their account ever missed the email (or ran
         // before this call existed), every event since keeps showing the bare distinct_id in the UI
         // with no way to self-heal short of signing out and back in.
-        guideCountry = profile.id to profile.country
         analyticsLogger.setUserId(profile.id, profile.email)
         if (profile.phoneNumber.isBlank()) return SessionGate.NEEDS_PHONE
         if (needsNotificationPermissionPrompt(profile.id)) return SessionGate.NEEDS_NOTIFICATION_PERMISSION

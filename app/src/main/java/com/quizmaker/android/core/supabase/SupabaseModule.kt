@@ -26,7 +26,7 @@ object SupabaseModule {
 
     @Provides
     @Singleton
-    fun provideSupabaseClient(): SupabaseClient = createSupabaseClient(
+    fun provideSupabaseClient(sessions: DeviceSessionManager): SupabaseClient = createSupabaseClient(
         supabaseUrl = BuildConfig.SUPABASE_URL,
         supabaseKey = BuildConfig.SUPABASE_ANON_KEY
     ) {
@@ -34,7 +34,7 @@ object SupabaseModule {
         // can exceed once an account has more than a handful of quizzes — was surfacing as a
         // hard dashboard failure ("Request timeout has expired ... request_timeout=10000ms").
         requestTimeout = 30.seconds
-        install(Auth)
+        install(Auth) { sessionManager = sessions }
         install(Postgrest)
         install(Realtime)
         install(Storage)

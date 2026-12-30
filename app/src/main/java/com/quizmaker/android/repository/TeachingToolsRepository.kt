@@ -177,7 +177,7 @@ internal class TeachingToolsRepository @Inject constructor(
     suspend fun paymentProof(path: String) = db.storage.from("test-payment-proofs").createSignedUrl(path, 5.minutes)
 
     suspend fun publishTest(payload: JsonObject): String = try {
-        db.postgrest.rpc("publish_paid_test_v3", payload).decodeAs<String>()
+        db.postgrest.rpc("publish_paid_test_v4", payload).decodeAs<String>()
     } catch (error: RestException) {
         throw StudioFailure(error.error.ifBlank { "Couldn’t publish the series. Try again." })
     }

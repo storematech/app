@@ -8,6 +8,9 @@ import com.quizmaker.android.data.model.toDomain
 import com.quizmaker.android.data.remote.dto.OtpFunctionResponse
 import com.quizmaker.android.data.remote.dto.QuizAnswerDetailInsertDto
 import com.quizmaker.android.data.remote.dto.QuizDto
+import com.quizmaker.android.data.remote.dto.QuestionDto
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import com.quizmaker.android.data.remote.dto.QuizQuestionJoinDto
 import com.quizmaker.android.data.remote.dto.QuizResponseDto
 import com.quizmaker.android.data.remote.dto.QuizResponseInsertDto
@@ -52,6 +55,14 @@ class QuizTakingRepository @Inject constructor(
             .decodeSingleOrNull<QuizDto>()
             ?: throw NoSuchElementException("This quiz link is invalid or the quiz has been removed.")
 
+        if (quizDto.serverScored) {
+            val paper = supabase.postgrest.rpc("exam_paper", buildJsonObject { put("p_link", shareId) })
+                .decodeList<QuestionDto>().map { it.toDomain() }
+            check(paper.isNotEmpty()) { "No questions available." }
+            return@safeCall QuizForTaking(quizDto.toDomain(),
+                if (quizDto.shuffleQuestions == true) paper.shuffled() else paper, serverScored = true)
+        }
+
         val joined = supabase.from("quiz_questions")
             .select(Columns.raw("question_order, questions(*, options(*))")) {
                 filter { eq("quiz_id", quizDto.id) }
@@ -65,6 +76,28 @@ class QuizTakingRepository @Inject constructor(
             .let { list -> if (quizDto.shuffleQuestions == true) list.shuffled() else list }
 
         QuizForTaking(quiz = quizDto.toDomain(), questions = questions)
+    }
+
+    @Serializable
+    data class Attempt(val token: String, val seconds: Int)
+
+    @Serializable
+    private data class ExamResult(val earned: Double? = null)
+
+    suspend fun beginExam(link: String, email: String) = safeCall {
+        supabase.postgrest.rpc("exam_begin", buildJsonObject {
+            put("p_link", link)
+            put("p_email", email)
+        }).decodeAs<Attempt>()
+    }
+
+    suspend fun finishExam(token: String, name: String, phone: String, answers: JsonObject) = safeCall {
+        supabase.postgrest.rpc("exam_submit", buildJsonObject {
+            put("p_token", token)
+            put("p_name", name)
+            put("p_phone", phone)
+            put("p_answers", answers)
+        }).decodeAs<ExamResult>().earned ?: 0.0
     }
 
     suspend fun hasCompletedQuiz(quizId: String, email: String): AppResult<Boolean> = safeCall {

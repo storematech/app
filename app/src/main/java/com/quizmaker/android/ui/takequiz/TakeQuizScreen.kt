@@ -1,5 +1,9 @@
 package com.quizmaker.android.ui.takequiz
 
+import com.quizmaker.android.data.model.readPassage
+import com.quizmaker.android.data.model.readVideoQuestion
+import com.quizmaker.android.ui.common.QuestionVideo
+import androidx.compose.runtime.key
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +60,7 @@ import com.quizmaker.android.core.theme.StatGreenBg
 import com.quizmaker.android.core.theme.SuccessGreen
 import com.quizmaker.android.data.model.Question
 import com.quizmaker.android.data.model.QuestionType
+import com.quizmaker.android.data.model.readFlashcard
 import com.quizmaker.android.ui.certificate.CertificateRenderData
 import com.quizmaker.android.ui.common.ErrorBanner
 import com.quizmaker.android.ui.common.MathText
@@ -285,14 +290,49 @@ private fun QuestionsContent(uiState: TakeQuizUiState, viewModel: TakeQuizViewMo
         Spacer(Modifier.height(16.dp))
 
         Column(modifier = Modifier.weight(1f).verticalScroll(questionScroll)) {
+            val video = remember(question.text) { readVideoQuestion(question.text) }
+            if (video != null) {
+                key(question.id) { QuestionVideo(video.id) }
+                Spacer(Modifier.height(12.dp))
+            }
             question.imageUrl?.takeIf { it.isNotBlank() }?.let { url ->
                 QuizImage(url, "Image for question ${uiState.currentQuestionIndex + 1}")
                 Spacer(Modifier.height(12.dp))
             }
-            MathText(text = question.text, fontSize = 20.sp, bold = true)
+            val reading = remember(question.text) { readPassage(question.text) }
+            if (reading != null) {
+                var expanded by rememberSaveable(question.id) { mutableStateOf(true) }
+                OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (expanded) "Hide passage" else "Read passage")
+                }
+                if (expanded) {
+                    Card(Modifier.fillMaxWidth()) {
+                        MathText(text = reading.passage, fontSize = 16.sp, modifier = Modifier.padding(16.dp))
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+            val card = remember(question) {
+                if (question.type == QuestionType.FREE_TEXT && question.isUngraded) readFlashcard(question.text) else null
+            }
+            MathText(text = video?.prompt ?: card?.front ?: reading?.prompt ?: question.text, fontSize = 20.sp, bold = true)
             Spacer(Modifier.height(16.dp))
 
-            when (question.type) {
+            if (card != null) {
+                var showingBack by rememberSaveable(question.id) { mutableStateOf(false) }
+                Text("Flashcard · Ungraded", style = MaterialTheme.typography.labelLarge)
+                if (showingBack) {
+                    Card(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                        MathText(text = card.back, fontSize = 18.sp, modifier = Modifier.padding(16.dp))
+                    }
+                }
+                OutlinedButton(onClick = {
+                    showingBack = !showingBack
+                    if (showingBack && answer.freeText.isBlank()) viewModel.onFreeTextChange(question.id, "Reviewed")
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (showingBack) "Hide answer" else "Reveal answer")
+                }
+            } else when (question.type) {
                 QuestionType.SINGLE_CHOICE -> question.options.forEach { option ->
                     OptionRow(
                         text = option.text,

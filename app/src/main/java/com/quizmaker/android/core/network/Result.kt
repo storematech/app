@@ -51,7 +51,7 @@ suspend fun <T> safeCall(notifyOnError: Boolean = true, block: suspend () -> T):
     } catch (t: Throwable) {
         // The user only ever sees GENERIC_API_ERROR_MESSAGE (see toUserMessage()'s KDoc for why) —
         // this is the one place the real cause survives, for `adb logcat -s AppResult` while debugging.
-        Log.e("AppResult", "safeCall failed", t)
+        Log.e("AppResult", "Request failed: " + t.javaClass.simpleName)
         val message = t.toUserMessage()
         // Every repository call in the app goes through this one function (login, profile,
         // quiz/question/class/tools creation, AI generation, etc.), so capturing here — rather

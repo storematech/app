@@ -1,5 +1,10 @@
 package com.quizmaker.android.ui.revision
 
+import com.quizmaker.android.data.model.passageAnswerError
+import com.quizmaker.android.data.model.flashcardText
+import com.quizmaker.android.data.model.questionText
+import com.quizmaker.android.data.model.youtubeVideoId
+import com.quizmaker.android.data.model.videoQuestionText
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quizmaker.android.core.alert.AlertBus
@@ -211,15 +216,38 @@ class RevisionViewModel @Inject constructor(
         val draft = _uiState.value.draft ?: return
         val editingId = draft.editingQuestionId ?: return
         val userId = authRepository.currentUserId() ?: return
+        if (draft.videoUrl != null && youtubeVideoId(draft.videoUrl) == null) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Paste a valid HTTPS YouTube video link.")
+            return
+        }
+        if (draft.flashcard && (draft.text.isBlank() || draft.freeTextAnswer.isBlank())) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Enter both sides of the flashcard.")
+            return
+        }
+        if (draft.passage?.isBlank() == true) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Enter the reading passage.")
+            return
+        }
         if (draft.text.isBlank()) {
             _uiState.value = _uiState.value.copy(errorMessage = "Enter the question text.")
             return
         }
 
+        val savedText = when {
+            draft.videoUrl != null -> videoQuestionText(draft.videoUrl, draft.text)
+            draft.flashcard -> flashcardText(draft.text, draft.freeTextAnswer)
+            else -> questionText(draft.passage, draft.text)
+        }
         val optionPairs: List<Pair<String, Boolean>> = when (draft.type) {
             QuestionType.SINGLE_CHOICE -> draft.options.mapIndexed { index, text -> text to (index == draft.correctOptionIndex) }
             QuestionType.MULTI_CHOICE -> draft.options.mapIndexed { index, text -> text to (index in draft.correctOptionIndices) }
             else -> emptyList()
+        }
+        if (draft.passage != null || draft.videoUrl != null) {
+            passageAnswerError(draft.type, optionPairs, draft.freeTextAnswer, draft.isUngraded)?.let {
+                _uiState.value = _uiState.value.copy(errorMessage = it)
+                return
+            }
         }
 
         viewModelScope.launch {
@@ -234,17 +262,17 @@ class RevisionViewModel @Inject constructor(
             val result = questionRepository.updateQuestion(
                 questionId = editingId,
                 userId = userId,
-                text = draft.text.trim(),
+                text = savedText,
                 type = draft.type,
                 points = draft.points,
-                negativePoints = draft.negativePoints,
+                negativePoints = if (draft.flashcard) 0.0 else draft.negativePoints,
                 difficulty = draft.difficulty,
                 explanation = draft.explanation,
                 tags = draft.tags,
                 options = optionPairs,
-                freeTextAnswer = draft.freeTextAnswer.ifBlank { null },
+                freeTextAnswer = if (draft.flashcard) null else draft.freeTextAnswer.ifBlank { null },
                 imageUrl = imageUrl,
-                isUngraded = draft.isUngraded
+                isUngraded = draft.flashcard || draft.isUngraded
             )
             when (result) {
                 is AppResult.Success -> {

@@ -1,5 +1,10 @@
 package com.quizmaker.android.ui.quizcreate
 
+import com.quizmaker.android.data.model.passageAnswerError
+import com.quizmaker.android.data.model.flashcardText
+import com.quizmaker.android.data.model.questionText
+import com.quizmaker.android.data.model.youtubeVideoId
+import com.quizmaker.android.data.model.videoQuestionText
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -81,7 +86,10 @@ data class NewQuestionDraft(
     /** Excluded from scoring entirely — see the "Ungraded" checkbox next to Points. A Free Text
      *  question left unchecked here needs manual marking after each submission (see
      *  ManualMarkingScreen), since free text can't be auto-graded. */
-    val isUngraded: Boolean = false
+    val isUngraded: Boolean = false,
+    val videoUrl: String? = null,
+    val flashcard: Boolean = false,
+    val passage: String? = null
 )
 
 data class CreateQuizUiState(
@@ -606,19 +614,42 @@ class CreateQuizViewModel @Inject internal constructor(
         }
     }
 
-    fun saveNewQuestion() {
+    fun saveNewQuestion(addAnother: Boolean = false) {
         if (_uiState.value.isSavingQuestion) return
         val draft = _uiState.value.questionDraft ?: return
         val userId = authRepository.currentUserId() ?: return
+        if (draft.videoUrl != null && youtubeVideoId(draft.videoUrl) == null) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Paste a valid HTTPS YouTube video link.")
+            return
+        }
+        if (draft.flashcard && (draft.text.isBlank() || draft.freeTextAnswer.isBlank())) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Enter both sides of the flashcard.")
+            return
+        }
+        if (draft.passage?.isBlank() == true) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Enter the reading passage.")
+            return
+        }
         if (draft.text.isBlank()) {
             _uiState.value = _uiState.value.copy(errorMessage = "Enter the question text.")
             return
         }
 
+        val savedText = when {
+            draft.videoUrl != null -> videoQuestionText(draft.videoUrl, draft.text)
+            draft.flashcard -> flashcardText(draft.text, draft.freeTextAnswer)
+            else -> questionText(draft.passage, draft.text)
+        }
         val optionPairs: List<Pair<String, Boolean>> = when (draft.type) {
             QuestionType.SINGLE_CHOICE -> draft.options.mapIndexed { index, text -> text to (index == draft.correctOptionIndex) }
             QuestionType.MULTI_CHOICE -> draft.options.mapIndexed { index, text -> text to (index in draft.correctOptionIndices) }
             else -> emptyList()
+        }
+        if (draft.passage != null || draft.videoUrl != null) {
+            passageAnswerError(draft.type, optionPairs, draft.freeTextAnswer, draft.isUngraded)?.let {
+                _uiState.value = _uiState.value.copy(errorMessage = it)
+                return
+            }
         }
         if (live && (_uiState.value.selectedQuestionIds.size >= LIVE_QUIZ_QUESTION_LIMIT ||
                 draft.isUngraded || optionPairs.none { it.second })) {
@@ -646,24 +677,26 @@ class CreateQuizViewModel @Inject internal constructor(
             }
             val result = questionRepository.createQuestion(
                 userId = userId,
-                text = draft.text.trim(),
+                text = savedText,
                 type = draft.type,
                 points = draft.points,
-                negativePoints = draft.negativePoints,
+                negativePoints = if (draft.flashcard) 0.0 else draft.negativePoints,
                 difficulty = draft.difficulty,
                 explanation = draft.explanation,
                 tags = draft.tags,
                 options = optionPairs,
-                freeTextAnswer = draft.freeTextAnswer.ifBlank { null },
+                freeTextAnswer = if (draft.flashcard) null else draft.freeTextAnswer.ifBlank { null },
                 imageUrl = imageUrl,
-                isUngraded = draft.isUngraded
+                isUngraded = draft.flashcard || draft.isUngraded
             )
             when (result) {
                 is AppResult.Success -> {
                     dashboardStateCache.needsRefresh = true
                     _uiState.value = _uiState.value.copy(
                         isSavingQuestion = false,
-                        questionDraft = null,
+                        questionDraft = if (addAnother) NewQuestionDraft(
+                        videoUrl = draft.videoUrl, passage = draft.passage, type = draft.type, negativePoints = draft.negativePoints
+                    ) else null,
                         questionBank = listOf(result.data) + _uiState.value.questionBank,
                         selectedQuestionIds = _uiState.value.selectedQuestionIds + result.data.id
                     )

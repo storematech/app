@@ -50,7 +50,8 @@ data class QuizDto(
     @SerialName("negative_marking_mode") val negativeMarkingMode: String? = null,
     @SerialName("negative_marking_value") val negativeMarkingValue: Double? = null,
     @SerialName("created_at") val createdAt: String? = null,
-    @SerialName("updated_at") val updatedAt: String? = null
+    @SerialName("updated_at") val updatedAt: String? = null,
+    @SerialName("server_scored") val serverScored: Boolean = false
 )
 
 /**

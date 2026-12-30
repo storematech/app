@@ -1,3 +1,4 @@
+import { reserveGeneration, mediaHeader } from "../_shared/budget.ts";
 // supabase/functions/generate-quiz-ai/index.ts
 //
 // Proxies a quiz-generation prompt (plus an optional PDF or up to a few photos) to an AI provider
@@ -175,7 +176,7 @@ async function checkQuizAccess(
   }
 
   const { error: logError } = await admin.from("ai_generation_log").insert({ user_id: userId });
-  if (logError) console.error("ai_generation_log insert failed:", logError);
+  if (logError) console.error("ai_generation_log insert failed:");
 
   return { ok: true, userId };
 }
@@ -409,8 +410,7 @@ async function callGemini(opts: {
   );
 
   if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    console.error("Gemini error:", res.status, errText);
+    console.error("Gemini error:", res.status);
     throw new Error(`Gemini HTTP ${res.status}`);
   }
 
@@ -418,14 +418,14 @@ async function callGemini(opts: {
   const finishReason = data?.candidates?.[0]?.finishReason;
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) {
-    console.error("Gemini returned no text. finishReason:", finishReason, JSON.stringify(data));
+    console.error("Gemini returned no text. finishReason:", finishReason);
     throw new Error("Gemini returned no content");
   }
 
   try {
     return parseQuizJson(text, opts.minValid);
   } catch (parseError) {
-    console.error("Failed to parse Gemini JSON. finishReason:", finishReason, "raw text:", text);
+    console.error("Failed to parse Gemini JSON. finishReason:", finishReason);
     throw new Error("Gemini response was cut off");
   }
 }
@@ -475,7 +475,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ success: false, error: `You can attach at most ${MAX_IMAGES} photos.` }, 400);
     }
     for (const img of images) {
-      if (typeof img.data !== "string" || typeof img.mimeType !== "string") {
+      if (!img || typeof img.data !== "string" || typeof img.mimeType !== "string") {
         return jsonResponse({ success: false, error: "One of the photos couldn't be read. Please retake it." }, 400);
       }
       if (img.data.length > MAX_IMAGE_BASE64_CHARS) {
@@ -483,6 +483,10 @@ Deno.serve(async (req) => {
       }
     }
 
+    if (prompt.length > 120_000 || (pdfBase64 && !mediaHeader(pdfBase64, "application/pdf")) ||
+        images.some(img => !mediaHeader(img.data!, img.mimeType!))) {
+      return jsonResponse({ success: false, error: "Check your prompt and upload a PDF, JPEG, PNG or WebP file." }, 400);
+    }
     const documentText = typeof body?.documentText === "string" ? body.documentText.trim() : "";
     if (documentText.length > 120_000 || (documentText && (pdfBase64 || images.length))) {
       return jsonResponse({ success: false, error: "Choose one document with up to 120,000 characters." }, 400);
@@ -491,6 +495,9 @@ Deno.serve(async (req) => {
     if (!prompt && !hasAttachment) {
       return jsonResponse({ success: false, error: "Please describe the quiz you want to create." }, 400);
     }
+
+    const budget = await reserveGeneration(supabaseUrl, serviceRoleKey, authCheck.userId, "quick");
+    if (budget) return jsonResponse({ success: false, error: budget.error }, budget.status);
 
     const figures = hasAttachment && !documentText && body?.includeFigures === true;
     const promptText = buildPrompt(prompt, questionCount, hasAttachment, figures) +
@@ -665,7 +672,7 @@ Deno.serve(async (req) => {
         break;
       } catch (err) {
         if (err instanceof Error && /HTTP 429\b/.test(err.message)) rateLimited++;
-        console.error("AI provider attempt failed:", err instanceof Error ? err.message : err);
+        console.error("AI provider attempt failed:", err instanceof Error ? err.name : "unexpected error");
       }
     }
 
@@ -686,7 +693,7 @@ Deno.serve(async (req) => {
       questions: result.questions.slice(0, questionCount),
     });
   } catch (error) {
-    console.error("generate-quiz-ai error:", error);
+    console.error("generate-quiz-ai error:");
     return jsonResponse({ success: false, error: "Something went wrong generating the quiz." }, 500);
   }
 });

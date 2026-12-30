@@ -1,6 +1,7 @@
 package com.quizmaker.android.repository
 
 import android.util.Log
+import com.quizmaker.android.core.prefs.ProfileSummaryCache
 import com.quizmaker.android.core.network.AppResult
 import com.quizmaker.android.core.network.safeCall
 import com.quizmaker.android.data.model.Profile
@@ -40,6 +41,7 @@ import javax.inject.Singleton
 @Singleton
 class AuthRepository @Inject constructor(
     private val supabase: SupabaseClient,
+    private val profileCache: ProfileSummaryCache,
     private val dashboardStateCache: DashboardStateCache,
     private val moreStateCache: MoreStateCache
 ) {
@@ -85,7 +87,7 @@ class AuthRepository @Inject constructor(
                 supabase.from("profiles").upsert(
                     ProfileInsertDto(id = userId, email = email, name = name)
                 )
-            }.onFailure { Log.e("AuthRepository", "Defensive profile upsert failed after signUp", it) }
+            }.onFailure { Log.e("AuthRepository", "Defensive profile upsert failed after signUp") }
         }
         supabase.auth.currentSessionOrNull() == null
     }
@@ -137,12 +139,14 @@ class AuthRepository @Inject constructor(
                         ProfileInsertDto(id = user.id, email = user.email, name = fallbackName)
                     )
                 }
-            }.onFailure { Log.e("AuthRepository", "Defensive profile sync failed after Google sign-in", it) }
+            }.onFailure { Log.e("AuthRepository", "Defensive profile sync failed after Google sign-in") }
         }
     }
 
     suspend fun signOut(): AppResult<Unit> = safeCall {
+        val owner = currentUserId()
         supabase.auth.signOut()
+        owner?.let(profileCache::remove)
         // These two survive ViewModel re-creation *within* a session (see their own doc comments)
         // but must not survive a sign-out — otherwise the next account to sign in on this process
         // gets seeded with the previous account's Dashboard/More state for a beat before its own

@@ -1,5 +1,6 @@
 package com.quizmaker.android.ui.questionbank
 
+import com.quizmaker.android.data.model.questionSummary
 import com.quizmaker.android.ui.common.YunoAlertButton
 import com.quizmaker.android.ui.common.YunoAlertDialog
 import androidx.activity.compose.BackHandler
@@ -105,6 +106,7 @@ import com.quizmaker.android.core.theme.TextSecondary
 import com.quizmaker.android.data.model.Question
 import com.quizmaker.android.data.model.QuestionDifficulty
 import com.quizmaker.android.data.model.QuestionType
+import com.quizmaker.android.data.model.readFlashcard
 import com.quizmaker.android.ui.common.BlurBehindDialog
 import com.quizmaker.android.ui.common.EmptyState
 import com.quizmaker.android.ui.common.ErrorBanner
@@ -263,6 +265,7 @@ fun QuestionBankScreen(
             error = uiState.errorMessage,
             onUpdateDraft = viewModel::updateDraft,
             onSave = { viewModel.saveDraft(keepEditing = false) },
+            onAddAnother = { viewModel.saveDraft(keepEditing = true) },
             onDismiss = viewModel::dismissDraft
         )
     }
@@ -294,7 +297,7 @@ private fun QuestionCard(
                 FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val purple = question.type == QuestionType.MULTI_CHOICE || question.type == QuestionType.FILL_IN_BLANK
-                    BankBadge(questionTypeLabel(question.type),
+                    BankBadge(if (question.isUngraded && readFlashcard(question.text) != null) "Flashcard" else questionTypeLabel(question.type),
                         if (purple) Color(0xFFF0EAFE) else Color(0xFFE7F0FF),
                         if (purple) Color(0xFF6944B7) else Color(0xFF1555CC), question.type)
                     question.difficulty?.let {
@@ -313,7 +316,7 @@ private fun QuestionCard(
                 }, fontSize = 12.sp, color = TextSecondary, fontWeight = FontWeight.Medium)
             }
             Spacer(Modifier.height(10.dp))
-            MathText(text = question.text, bold = true, fontSize = 16.sp, color = TextPrimary, modifier = Modifier.fillMaxWidth())
+            MathText(text = questionSummary(question.text), bold = true, fontSize = 16.sp, color = TextPrimary, modifier = Modifier.fillMaxWidth())
             question.imageUrl?.takeIf { it.isNotBlank() }?.let {
                 Spacer(Modifier.height(8.dp))
                 QuestionImagePreview(it)

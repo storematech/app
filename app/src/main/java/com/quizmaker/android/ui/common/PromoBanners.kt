@@ -2,9 +2,11 @@ package com.quizmaker.android.ui.common
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,12 +22,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.LockClock
@@ -39,12 +40,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
+import com.quizmaker.android.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quizmaker.android.core.theme.BrandIndigo
@@ -59,54 +68,87 @@ import com.quizmaker.android.core.theme.SuccessGreen
 import com.quizmaker.android.core.theme.TextSecondary
 import com.quizmaker.android.core.theme.WarningAmber
 
-/** Promotional banner pointing at the Desktop app, shared by Dashboard and More. */
+/** Shared by Dashboard and More. The whole banner opens the desktop site. */
 @Composable
 fun DesktopBanner() {
     val context = LocalContext.current
-    Row(
-        modifier = Modifier
+    BoxWithConstraints(
+        Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(BrandIndigoLight)
-            .clickable {
+            .clip(RoundedCornerShape(20.dp))
+            .drawWithCache {
+                val blue = Brush.linearGradient(
+                    0f to Color(0xFF153EBD), .51f to Color(0xFF205AEA), 1f to Color(0xFF3F8CFF),
+                    end = Offset(size.width, size.width * .49f)
+                )
+                val glow = Brush.radialGradient(
+                    listOf(Color(0xFF71C1FF), Color(0x0071C1FF)),
+                    center = Offset(size.width * .96f, size.height * .94f),
+                    radius = size.width * .49f
+                )
+                val center = Offset(size.width * .875f, size.height * .46f)
+                val ring = Stroke(1.dp.toPx())
+                onDrawBehind {
+                    drawRect(blue)
+                    drawRect(glow)
+                    repeat(3) { index ->
+                        drawCircle(Color.White.copy(alpha = .13f), size.width * (.2575f + index * .056f), center, style = ring)
+                    }
+                }
+            }
+            .clickable(role = Role.Button, onClickLabel = "Open yunolms.com") {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://yunolms.com")))
             }
-            .padding(18.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color.White),
-            contentAlignment = Alignment.Center
+        val scale = maxWidth.value.coerceIn(288f, 420f)
+        val inset = (scale * .055f).dp
+        // Give larger accessibility text the full width instead of overlapping the laptop.
+        val showLaptop = maxWidth >= 272.dp && LocalDensity.current.fontScale <= 1.2f
+        if (showLaptop) {
+            Image(
+                painterResource(R.drawable.yuno_desktop_laptop),
+                contentDescription = null,
+                modifier = Modifier.align(Alignment.CenterEnd)
+                    .offset(x = (scale * .024f).dp)
+                    .width((scale * .56f).dp)
+            )
+        }
+        Column(
+            Modifier.fillMaxWidth(if (showLaptop) .565f else 1f)
+                .padding(start = inset, top = inset, bottom = inset, end = if (showLaptop) 0.dp else inset)
         ) {
-            Icon(Icons.Default.Computer, contentDescription = null, tint = BrandIndigo, modifier = Modifier.size(24.dp))
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
             Text(
-                "Yuno LMS is available on Desktop",
-                color = BrandIndigoDark,
-                fontFamily = PoppinsFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
+                "YunoLMS on\ndesktop",
+                color = Color.White, fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold,
+                fontSize = (scale * .0615f).coerceAtLeast(19f).sp, lineHeight = 1.13.em, letterSpacing = (-.04).em
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height((scale * .023f).dp))
             Text(
-                "Unlock advanced features at yunolms.com",
-                color = TextSecondary,
-                fontSize = 12.sp
+                "Create quizzes and review results on a bigger screen.",
+                color = Color(0xFFF3F7FF), fontFamily = PoppinsFamily, fontWeight = FontWeight.Medium,
+                fontSize = (scale * .0332f).coerceAtLeast(11f).sp, lineHeight = 1.52.em, letterSpacing = (-.008).em
             )
+            Spacer(Modifier.height((scale * .04f).dp))
+            Row(
+                Modifier.background(Color.White, CircleShape)
+                    .padding(horizontal = (scale * .038f).dp, vertical = (scale * .026f).dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "yunolms.com", modifier = Modifier.weight(1f, fill = false),
+                    color = Color(0xFF1343B9), fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold,
+                    fontSize = (scale * .0352f).coerceAtLeast(12f).sp, lineHeight = 1.4.em
+                )
+                Spacer(Modifier.width((scale * .025f).dp))
+                Icon(Icons.Default.NorthEast, contentDescription = null, tint = Color(0xFF1343B9),
+                    modifier = Modifier.size((scale * .047f).dp))
+            }
         }
-        Spacer(Modifier.width(8.dp))
-        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open yunolms.com", tint = BrandIndigo, modifier = Modifier.size(20.dp))
     }
 }
 
 /**
- * Compact "Add Questions with AI" CTA for the Question Bank screen — same light-indigo,
- * medium-height card style as [DesktopBanner] (not the big saturated Dashboard hero banner).
+ * Compact "Add Questions with AI" CTA for the Question Bank screen.
  */
 @Composable
 fun AiQuestionsBanner(onClick: () -> Unit) {

@@ -115,8 +115,6 @@ fun AiQuizScreen(
     onNavigateBack: () -> Unit = {},
     onOpenPricing: () -> Unit = {},
     onOpenFullTest: () -> Unit = {},
-    guideExpanded: Boolean = false,
-    onGuideHint: (String) -> Unit = {},
     viewModel: AiQuizViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -268,18 +266,6 @@ fun AiQuizScreen(
     var voiceBusy by remember { mutableStateOf(false) }
     val busy = uiState.isGenerating || isPreparing || voiceBusy
     val displayError = localError ?: uiState.errorMessage
-    val guideHint = when {
-        voiceBusy || transcribing -> "recording"
-        displayError != null -> "error"
-        isPreparing -> "upload"
-        uiState.isGenerating -> "generate"
-        uiState.hasReview && !editingPrompt -> "review"
-        selectedFileUri != null || capturedUris.isNotEmpty() || uiState.canGenerate -> "settings"
-        else -> "ai"
-    }
-    fun Modifier.guideOutline(step: String): Modifier =
-        if (guideExpanded && guideHint == step) this.border(2.dp, BrandIndigo, RoundedCornerShape(12.dp)) else this
-    LaunchedEffect(guideHint) { onGuideHint(guideHint) }
 
     Box(Modifier.fillMaxSize().background(aiBackground())) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
@@ -366,12 +352,12 @@ fun AiQuizScreen(
                                 minLines = 3,
                                 maxLines = 6,
                                 enabled = !busy,
-                                modifier = Modifier.fillMaxWidth().guideOutline("ai")
+                                modifier = Modifier.fillMaxWidth()
                             )
 
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                                 ComposerIconButton(icon = Icons.Default.UploadFile, contentDescription = "Upload a file",
-                                    enabled = !busy, modifier = Modifier.guideOutline("ai")) {
+                                    enabled = !busy) {
                                     localError = null
                                     filePickerLauncher.launch(arrayOf("*/*"))
                                 }
@@ -404,14 +390,14 @@ fun AiQuizScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text("Questions", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                 }
-                                Box(Modifier.guideOutline("settings")) { AiCount(uiState.questionCount, MIN_AI_QUESTION_COUNT..MAX_AI_QUIZ_QUESTION_COUNT,
-                                    viewModel::onQuestionCountChange, !busy) }
+                                AiCount(uiState.questionCount, MIN_AI_QUESTION_COUNT..MAX_AI_QUIZ_QUESTION_COUNT,
+                                    viewModel::onQuestionCountChange, !busy)
                             }
                             GradientButton(
                                 text = if (uiState.hasReview) "Regenerate ${uiState.questionCount} questions" else "Generate ${uiState.questionCount} questions",
                                 enabled = uiState.canGenerate && !busy, loading = uiState.isGenerating || isPreparing,
                                 leadingIcon = Icons.Default.AutoAwesome, onClick = ::onGenerateTapped,
-                                modifier = Modifier.fillMaxWidth().guideOutline("settings")
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }

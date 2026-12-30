@@ -1,5 +1,7 @@
 package com.quizmaker.android.ui.offlineexam
 
+import com.quizmaker.android.data.model.passageAnswerError
+import com.quizmaker.android.data.model.questionText
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -38,7 +40,8 @@ data class NewOfflineExamQuestionDraft(
     val difficulty: QuestionDifficulty = QuestionDifficulty.MEDIUM,
     val tags: List<String> = emptyList(),
     val explanation: String? = null,
-    val isUngraded: Boolean = false
+    val isUngraded: Boolean = false,
+    val passage: String? = null
 )
 
 data class CreateOfflineExamUiState(
@@ -209,9 +212,13 @@ class CreateOfflineExamViewModel @Inject constructor(
         }
     }
 
-    fun saveNewQuestion() {
+    fun saveNewQuestion(addAnother: Boolean = false) {
         val draft = _uiState.value.questionDraft ?: return
         val userId = authRepository.currentUserId() ?: return
+        if (draft.passage?.isBlank() == true) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Enter the reading passage.")
+            return
+        }
         if (draft.text.isBlank()) {
             _uiState.value = _uiState.value.copy(errorMessage = "Enter the question text.")
             return
@@ -221,6 +228,12 @@ class CreateOfflineExamViewModel @Inject constructor(
             QuestionType.SINGLE_CHOICE -> draft.options.mapIndexed { index, text -> text to (index == draft.correctOptionIndex) }
             QuestionType.MULTI_CHOICE -> draft.options.mapIndexed { index, text -> text to (index in draft.correctOptionIndices) }
             else -> emptyList()
+        }
+        if (draft.passage != null) {
+            passageAnswerError(draft.type, optionPairs, draft.freeTextAnswer, draft.isUngraded)?.let {
+                _uiState.value = _uiState.value.copy(errorMessage = it)
+                return
+            }
         }
         if (draft.type == QuestionType.SINGLE_CHOICE || draft.type == QuestionType.MULTI_CHOICE) {
             if (draft.options.any { it.isBlank() } || draft.options.size < 2) {
@@ -233,7 +246,7 @@ class CreateOfflineExamViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(isSavingQuestion = true, errorMessage = null)
             val result = questionRepository.createQuestion(
                 userId = userId,
-                text = draft.text.trim(),
+                text = questionText(draft.passage, draft.text),
                 type = draft.type,
                 points = draft.points,
                 negativePoints = draft.negativePoints,
@@ -248,7 +261,9 @@ class CreateOfflineExamViewModel @Inject constructor(
             when (result) {
                 is AppResult.Success -> _uiState.value = _uiState.value.copy(
                     isSavingQuestion = false,
-                    questionDraft = null,
+                    questionDraft = if (addAnother) NewOfflineExamQuestionDraft(
+                        passage = draft.passage, type = draft.type, negativePoints = draft.negativePoints
+                    ) else null,
                     questionBank = listOf(result.data) + _uiState.value.questionBank,
                     selectedQuestionIds = _uiState.value.selectedQuestionIds + result.data.id
                 )

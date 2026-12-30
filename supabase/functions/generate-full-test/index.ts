@@ -1,3 +1,4 @@
+import { reserveGeneration } from "../_shared/budget.ts";
 // supabase/functions/generate-full-test/index.ts
 //
 // Backend for the AI Quiz screen's second mode, "Full Test" — as opposed to the existing "Quick
@@ -113,7 +114,7 @@ async function resolveAuthorizedUser(
 
 async function recordGenerateUsage(admin: FullTestAdmin, userId: string, examName: string): Promise<void> {
   const { error } = await admin.from("full_test_generation_log").insert({ user_id: userId, exam_name: examName });
-  if (error) console.error("full_test_generation_log insert failed:", error);
+  if (error) console.error("full_test_generation_log insert failed:");
 }
 
 /** How many of this user's PAST successful full-test generations were for this same exam —
@@ -128,7 +129,7 @@ async function countPriorGenerations(admin: FullTestAdmin, userId: string, examN
     .eq("user_id", userId)
     .ilike("exam_name", exactCaseInsensitive(examName));
   if (error) {
-    console.error("full_test_generation_log set-count failed:", error);
+    console.error("full_test_generation_log set-count failed:");
     return 0;
   }
   return count ?? 0;
@@ -389,7 +390,7 @@ async function fetchCachedPattern(
     .ilike("exam_name", exactCaseInsensitive(examName))
     .maybeSingle();
   if (error) {
-    console.error("exam_patterns lookup failed:", error);
+    console.error("exam_patterns lookup failed:");
     return null;
   }
   if (!data) return null;
@@ -429,7 +430,7 @@ async function cacheAiResearchedPattern(admin: FullTestAdmin, storageKey: string
     },
     { onConflict: "exam_name" },
   );
-  if (error) console.error("exam_patterns cache write failed:", error);
+  if (error) console.error("exam_patterns cache write failed:");
 }
 
 // ---- Phase 2: generate -------------------------------------------------------------------------
@@ -504,7 +505,7 @@ async function fetchBankQuestions(
     .eq("chapter", chapter.chapter)
     .in("format", formats);
   if (error) {
-    console.error("exam_question_bank lookup failed:", error);
+    console.error("exam_question_bank lookup failed:");
     return [];
   }
   const rows = (data ?? []) as unknown as BankRow[];
@@ -754,12 +755,15 @@ Deno.serve(async (req) => {
     const country = readExamCountry(body?.countryCode);
     if (!country) return jsonResponse({ success: false, error: "Please select a country." }, 400);
 
+    const budget = await reserveGeneration(supabaseUrl, serviceRoleKey, authCheck.userId, "full");
+    if (budget) return jsonResponse({ success: false, error: budget.error }, budget.status);
+
     if (phase === "discover") {
       try {
         const suggestions = await discoverExams(country, keys, deadline);
         return jsonResponse({ success: true, phase, suggestions });
       } catch (err) {
-        console.error("Full-test exam discovery failed:", err instanceof Error ? err.message : err);
+        console.error("Full-test exam discovery failed:", err instanceof Error ? err.name : "unexpected error");
         return jsonResponse({ success: false, error: "Could not load exam suggestions. Enter an exam name or try again." }, 502);
       }
     }
@@ -780,10 +784,10 @@ Deno.serve(async (req) => {
         const exam = await runResearch(examContext, keys, deadline);
         // Don't block the response on this — the user gets their result either way, and a failed
         // cache write just means this exam gets AI-researched again next time.
-        cacheAiResearchedPattern(authCheck.admin, storageKey, exam).catch((err) => console.error("cacheAiResearchedPattern failed:", err));
+        cacheAiResearchedPattern(authCheck.admin, storageKey, exam).catch((err) => console.error("cacheAiResearchedPattern failed:"));
         return jsonResponse({ success: true, phase: "research", exam });
       } catch (err) {
-        console.error("Full-test research failed:", err instanceof Error ? err.message : err);
+        console.error("Full-test research failed:", err instanceof Error ? err.name : "unexpected error");
         return jsonResponse({ success: false, error: "Couldn't research that exam right now. Please try again." }, 502);
       }
     }
@@ -829,7 +833,7 @@ Deno.serve(async (req) => {
 
     return jsonResponse({ success: false, error: `Unknown phase: ${phase}` }, 400);
   } catch (error) {
-    console.error("generate-full-test error:", error);
+    console.error("generate-full-test error:");
     return jsonResponse({ success: false, error: "Something went wrong generating the test." }, 500);
   }
 });

@@ -1,5 +1,8 @@
 package com.quizmaker.android.ui.offlineexam
 
+import com.quizmaker.android.ui.common.PassageFields
+import com.quizmaker.android.ui.common.AddPassageQuestionButton
+import com.quizmaker.android.data.model.questionSummary
 import com.quizmaker.android.ui.common.YunoAlertButton
 import com.quizmaker.android.ui.common.YunoAlertDialog
 import android.Manifest
@@ -419,7 +422,8 @@ fun CreateOfflineExamScreen(
             isSaving = uiState.isSavingQuestion,
             onUpdate = viewModel::updateDraft,
             onDismiss = viewModel::cancelNewQuestionDraft,
-            onSave = viewModel::saveNewQuestion
+            onSave = { viewModel.saveNewQuestion() },
+            onAddAnother = { viewModel.saveNewQuestion(addAnother = true) }
         )
     }
 
@@ -502,7 +506,7 @@ private fun OfflineExamQuestionRow(question: Question, isSelected: Boolean, onTo
         }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
-            MathText(text = question.text, color = TextPrimary, fontSize = 14.sp, maxLines = 2)
+            MathText(text = questionSummary(question.text), color = TextPrimary, fontSize = 14.sp, maxLines = 2)
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilledPill(text = typeLabel(question.type))
@@ -739,15 +743,20 @@ private fun NewOfflineExamQuestionSheet(
     isSaving: Boolean,
     onUpdate: ((NewOfflineExamQuestionDraft) -> NewOfflineExamQuestionDraft) -> Unit,
     onDismiss: () -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onAddAnother: () -> Unit
 ) {
+    val questionScroll = rememberScrollState()
+    LaunchedEffect(isSaving) {
+        if (!isSaving && draft.passage != null && draft.text.isEmpty()) questionScroll.scrollTo(0)
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = SurfaceWhite) {
         BlurBehindDialog()
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(questionScroll)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
         ) {
@@ -762,7 +771,8 @@ private fun NewOfflineExamQuestionSheet(
             }
             Spacer(Modifier.height(16.dp))
 
-            Text("QUESTION TYPE", color = BrandIndigo, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.5.sp)
+            PassageFields(draft.passage, !isSaving) { passage -> onUpdate { it.copy(passage = passage) } }
+            Text(if (draft.passage == null) "QUESTION TYPE" else "ANSWER TYPE", color = BrandIndigo, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.5.sp)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 QuestionTypeOption(
@@ -965,6 +975,9 @@ private fun NewOfflineExamQuestionSheet(
             )
 
             Spacer(Modifier.height(16.dp))
+            if (draft.passage != null) {
+                AddPassageQuestionButton(!isSaving && draft.passage.isNotBlank(), onClick = onAddAnother)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
                     modifier = Modifier

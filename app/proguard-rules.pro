@@ -50,3 +50,10 @@
 -keep class androidx.credentials.playservices.** {
   *;
 }
+
+# Exclude diagnostic output from release builds. Keep warning and error reporting.
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

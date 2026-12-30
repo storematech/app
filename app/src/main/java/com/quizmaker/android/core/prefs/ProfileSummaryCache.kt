@@ -44,6 +44,14 @@ class ProfileSummaryCache @Inject constructor(
         }
     }
 
+    fun remove(userId: String) {
+        prefs.edit {
+            for (field in listOf(FIELD_NAME, FIELD_EMAIL, FIELD_IS_PREMIUM, FIELD_LICENSE_EXPIRY)) {
+                remove(key(userId, field))
+            }
+        }
+    }
+
     private fun key(userId: String, field: String) = "${userId}_$field"
 
     private companion object {

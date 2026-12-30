@@ -8,6 +8,9 @@ import com.quizmaker.android.core.network.AppResult
 import com.quizmaker.android.data.model.Question
 import com.quizmaker.android.data.model.QuestionType
 import com.quizmaker.android.data.model.QuizForTaking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import com.quizmaker.android.data.remote.dto.CertificateDesignDto
 import com.quizmaker.android.repository.CertificateRepository
 import com.quizmaker.android.repository.GradedAnswer
@@ -213,7 +216,27 @@ class TakeQuizViewModel @Inject constructor(
         }
     }
 
-    private fun startQuiz() {
+    private var examToken: String? = null
+
+    private suspend fun startQuiz() {
+        val state = _uiState.value
+        val info = state.quizForTaking ?: return
+        if (info.serverScored) {
+            if (state.isSendingOtp || state.phase != TakeQuizPhase.REGISTRATION) return
+            _uiState.value = state.copy(isSendingOtp = true)
+            val attempt = repository.beginExam(shareId, state.email.trim())
+            _uiState.value = state.copy(isSendingOtp = false)
+            when (attempt) {
+                is AppResult.Error -> {
+                    _uiState.value = state.copy(errorMessage = attempt.message)
+                    return
+                }
+                is AppResult.Success -> {
+                    examToken = attempt.data.token
+                    _uiState.value = state.copy(overallSecondsRemaining = attempt.data.seconds)
+                }
+            }
+        }
         _uiState.value = _uiState.value.copy(
             phase = TakeQuizPhase.QUESTIONS,
             currentQuestionIndex = 0,
@@ -311,21 +334,32 @@ class TakeQuizViewModel @Inject constructor(
         val quizForTaking = _uiState.value.quizForTaking ?: return
         val state = _uiState.value
 
-        val gradedAnswers = quizForTaking.questions.map { question ->
-            grade(question, state.answers[question.id] ?: AnswerInput())
-        }
-
+        if (state.phase != TakeQuizPhase.QUESTIONS) return
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(phase = TakeQuizPhase.SUBMITTING)
-            val result = repository.submitQuizResponse(
-                quizId = quizForTaking.quiz.id,
-                quizCreatorId = quizForTaking.quiz.createdBy,
-                userEmail = state.email.trim().ifBlank { "anonymous@yunolms.com" },
-                userName = state.name.trim().ifBlank { null },
-                phoneNumber = state.phone.trim().ifBlank { null },
-                answers = gradedAnswers,
-                maxPoints = state.maxPoints
-            )
+            _uiState.value = state.copy(phase = TakeQuizPhase.SUBMITTING)
+            val result = if (quizForTaking.serverScored) {
+                val answers = buildJsonObject {
+                    for (question in quizForTaking.questions) {
+                        val input = state.answers[question.id] ?: continue
+                        when (question.type) {
+                            QuestionType.SINGLE_CHOICE, QuestionType.MULTI_CHOICE ->
+                                put(question.id, JsonArray(input.selectedOptionIds.map { JsonPrimitive(it) }))
+                            else -> put(question.id, JsonPrimitive(input.freeText))
+                        }
+                    }
+                }
+                repository.finishExam(checkNotNull(examToken), state.name.trim(), state.phone.trim(), answers)
+            } else {
+                repository.submitQuizResponse(
+                    quizId = quizForTaking.quiz.id,
+                    quizCreatorId = quizForTaking.quiz.createdBy,
+                    userEmail = state.email.trim().ifBlank { "anonymous@yunolms.com" },
+                    userName = state.name.trim().ifBlank { null },
+                    phoneNumber = state.phone.trim().ifBlank { null },
+                    answers = quizForTaking.questions.map { grade(it, state.answers[it.id] ?: AnswerInput()) },
+                    maxPoints = state.maxPoints
+                )
+            }
             when (result) {
                 is AppResult.Success -> {
                     _uiState.value = _uiState.value.copy(phase = TakeQuizPhase.RESULT, finalScore = result.data)

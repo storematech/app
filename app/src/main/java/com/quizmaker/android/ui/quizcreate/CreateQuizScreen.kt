@@ -1,5 +1,9 @@
 package com.quizmaker.android.ui.quizcreate
 
+import com.quizmaker.android.ui.common.VideoQuestionFields
+import com.quizmaker.android.ui.common.PassageFields
+import com.quizmaker.android.ui.common.AddPassageQuestionButton
+import com.quizmaker.android.data.model.questionSummary
 import com.quizmaker.android.ui.common.YunoAlertDialog
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -127,6 +131,7 @@ import com.quizmaker.android.ui.common.playInteractionFeedback
 import com.quizmaker.android.util.formatPoints
 import com.quizmaker.android.data.model.QuestionDifficulty
 import com.quizmaker.android.data.model.QuestionType
+import com.quizmaker.android.data.model.youtubeVideoId
 import com.quizmaker.android.data.model.QuizNameSuggestion
 import com.quizmaker.android.ui.common.BlurBehindDialog
 import com.quizmaker.android.ui.common.DateTimePickerField
@@ -151,18 +156,9 @@ fun CreateQuizScreen(
     onNavigateBack: () -> Unit,
     onQuizCreated: (String) -> Unit,
     onOpenPricing: () -> Unit = {},
-    onGuideStep: (String) -> Unit = {},
     viewModel: CreateQuizViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    LaunchedEffect(uiState.step) {
-        onGuideStep(when (uiState.step) {
-            CreateQuizStep.DETAILS -> "create"
-            CreateQuizStep.QUESTIONS -> "choosequestions"
-            CreateQuizStep.SETTINGS -> "quizsettings"
-            CreateQuizStep.REVIEW -> "quizreview"
-        })
-    }
     val feedbackView = LocalView.current
     var confirmedQuizId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -359,12 +355,19 @@ fun CreateQuizScreen(
 }
 
 @Composable
-internal fun StepIndicator(currentIndex: Int, live: Boolean = false, labels: List<String> = STEP_LABELS) {
+internal fun StepIndicator(currentIndex: Int, live: Boolean = false, labels: List<String> = STEP_LABELS,
+    onPreviousStep: ((Int) -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         labels.forEachIndexed { index, original ->
             val label = if (live && index == STEP_LABELS.lastIndex) "Share" else original
             val active = index == currentIndex
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            val tab = if (index < currentIndex && onPreviousStep != null) {
+                Modifier.clickable(onClickLabel = "Back to $label", role = androidx.compose.ui.semantics.Role.Tab) {
+                    onPreviousStep(index)
+                }
+            } else Modifier
+            Column(Modifier.weight(1f).then(tab).then(if (onPreviousStep != null) Modifier.heightIn(min = 48.dp) else Modifier),
+                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 val color = when {
                     active || (live && index < currentIndex) -> BrandIndigo
                     index < currentIndex -> BrandIndigo.copy(alpha = .4f)
@@ -764,7 +767,8 @@ private fun QuestionsStep(uiState: CreateQuizUiState, viewModel: CreateQuizViewM
             errorMessage = uiState.errorMessage,
             onUpdate = viewModel::updateDraft,
             onDismiss = viewModel::cancelNewQuestionDraft,
-            onSave = viewModel::saveNewQuestion
+            onSave = { viewModel.saveNewQuestion() },
+            onAddAnother = { viewModel.saveNewQuestion(addAnother = true) }
         )
     }
 }
@@ -802,7 +806,7 @@ private fun QuestionSelectRow(question: Question, isSelected: Boolean, order: In
         } else SelectionTick(isSelected = isSelected)
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
-            MathText(text = question.text, color = TextPrimary, fontSize = 14.sp, maxLines = 2)
+            MathText(text = questionSummary(question.text), color = TextPrimary, fontSize = 14.sp, maxLines = 2)
             Spacer(Modifier.height(4.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 question.difficulty?.let {
@@ -847,15 +851,20 @@ private fun NewQuestionSheet(
     errorMessage: String?,
     onUpdate: ((NewQuestionDraft) -> NewQuestionDraft) -> Unit,
     onDismiss: () -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onAddAnother: () -> Unit
 ) {
+    val questionScroll = rememberScrollState()
+    LaunchedEffect(isSaving) {
+        if (!isSaving && (draft.passage != null || draft.videoUrl != null) && draft.text.isEmpty()) questionScroll.scrollTo(0)
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = SurfaceWhite) {
         BlurBehindDialog()
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(questionScroll)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
         ) {
@@ -870,22 +879,24 @@ private fun NewQuestionSheet(
             }
             Spacer(Modifier.height(16.dp))
 
-            Text("QUESTION TYPE", color = BrandIndigo, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.5.sp)
+            if (!draft.flashcard && draft.passage == null) VideoQuestionFields(draft.videoUrl, !isSaving) { url -> onUpdate { it.copy(videoUrl = url) } }
+            if (!draft.flashcard && draft.videoUrl == null) PassageFields(draft.passage, !isSaving) { passage -> onUpdate { it.copy(passage = passage) } }
+            Text(if (draft.passage == null && draft.videoUrl == null) "QUESTION TYPE" else "ANSWER TYPE", color = BrandIndigo, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.5.sp)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 QuestionTypeOption(
                     label = "Single Choice",
                     subtitle = "One correct answer",
-                    selected = draft.type == QuestionType.SINGLE_CHOICE,
+                    selected = !draft.flashcard && draft.type == QuestionType.SINGLE_CHOICE,
                     modifier = Modifier.weight(1f),
-                    onClick = { onUpdate { it.copy(type = QuestionType.SINGLE_CHOICE) } }
+                    onClick = { onUpdate { it.copy(flashcard = false, type = QuestionType.SINGLE_CHOICE) } }
                 )
                 QuestionTypeOption(
                     label = "Multiple Choice",
                     subtitle = "Many correct answers",
-                    selected = draft.type == QuestionType.MULTI_CHOICE,
+                    selected = !draft.flashcard && draft.type == QuestionType.MULTI_CHOICE,
                     modifier = Modifier.weight(1f),
-                    onClick = { onUpdate { it.copy(type = QuestionType.MULTI_CHOICE) } }
+                    onClick = { onUpdate { it.copy(flashcard = false, type = QuestionType.MULTI_CHOICE) } }
                 )
             }
             if (!liveQuiz) {
@@ -894,22 +905,28 @@ private fun NewQuestionSheet(
                     QuestionTypeOption(
                         label = "Free Text",
                         subtitle = "Open written response",
-                        selected = draft.type == QuestionType.FREE_TEXT,
+                        selected = !draft.flashcard && draft.type == QuestionType.FREE_TEXT,
                         modifier = Modifier.weight(1f),
-                        onClick = { onUpdate { it.copy(type = QuestionType.FREE_TEXT) } }
+                        onClick = { onUpdate { it.copy(flashcard = false, type = QuestionType.FREE_TEXT) } }
                     )
                     QuestionTypeOption(
                         label = "Fill in the Blanks",
                         subtitle = "Auto-graded text",
-                        selected = draft.type == QuestionType.FILL_IN_BLANK,
+                        selected = !draft.flashcard && draft.type == QuestionType.FILL_IN_BLANK,
                         modifier = Modifier.weight(1f),
-                        onClick = { onUpdate { it.copy(type = QuestionType.FILL_IN_BLANK) } }
+                        onClick = { onUpdate { it.copy(flashcard = false, type = QuestionType.FILL_IN_BLANK) } }
                     )
                 }
             }
 
             Spacer(Modifier.height(20.dp))
-            Text("QUESTION TEXT", color = BrandIndigo, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.5.sp)
+            if (!liveQuiz && draft.passage == null && draft.videoUrl == null) {
+                QuestionTypeOption("Flashcard", "Reveal the answer · Ungraded", draft.flashcard, Modifier.fillMaxWidth()) {
+                    onUpdate { it.copy(type = QuestionType.FREE_TEXT, flashcard = true) }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+            Text(if (draft.flashcard) "FRONT · QUESTION" else "QUESTION TEXT", color = BrandIndigo, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.5.sp)
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = draft.text,
@@ -971,12 +988,12 @@ private fun NewQuestionSheet(
                 AddRemoveOptionsRow(draft, onUpdate)
             } else {
                 Spacer(Modifier.height(16.dp))
-                Text("ANSWER", color = BrandIndigo, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.5.sp)
+                Text(if (draft.flashcard) "BACK · ANSWER" else "ANSWER", color = BrandIndigo, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.5.sp)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = draft.freeTextAnswer,
                     onValueChange = { text -> onUpdate { it.copy(freeTextAnswer = text) } },
-                    placeholder = { Text("Model answer (optional, for your reference)") },
+                    placeholder = { Text(if (draft.flashcard) "Answer learners can reveal" else "Model answer (optional, for your reference)") },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -997,72 +1014,73 @@ private fun NewQuestionSheet(
             }
 
             Spacer(Modifier.height(20.dp))
-            Text("Points", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Spacer(Modifier.height(8.dp))
-            PointsStepper(
-                label = "Points",
-                value = draft.points,
-                onValueChange = { onUpdate { d -> d.copy(points = it) } }
-            )
-            if (!liveQuiz) {
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { onUpdate { d -> d.copy(isUngraded = !d.isUngraded) } }
-                ) {
-                    Checkbox(
-                        checked = draft.isUngraded,
-                        onCheckedChange = { checked -> onUpdate { d -> d.copy(isUngraded = checked) } }
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Column {
-                        Text("Ungraded", color = TextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                        if (draft.type == QuestionType.FREE_TEXT) {
-                            Text(
-                                "Unchecked = you'll manually award points after each submission",
-                                color = TextSecondary,
-                                fontSize = 11.sp
-                            )
+            if (!draft.flashcard) {
+                Text("Points", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                PointsStepper(
+                    label = "Points",
+                    value = draft.points,
+                    onValueChange = { onUpdate { d -> d.copy(points = it) } }
+                )
+                if (!liveQuiz) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { onUpdate { d -> d.copy(isUngraded = !d.isUngraded) } }
+                    ) {
+                        Checkbox(
+                            checked = draft.isUngraded,
+                            onCheckedChange = { checked -> onUpdate { d -> d.copy(isUngraded = checked) } }
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Column {
+                            Text("Ungraded", color = TextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                            if (draft.type == QuestionType.FREE_TEXT) {
+                                Text(
+                                    "Unchecked = you'll manually award points after each submission",
+                                    color = TextSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
                         }
                     }
-                }
 
-                Spacer(Modifier.height(20.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Enable Negative Marking",
-                        color = TextPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Switch(
-                        checked = draft.negativePoints > 0,
-                        onCheckedChange = { enabled ->
-                            onUpdate { d -> d.copy(negativePoints = if (enabled) d.points else 0.0) }
-                        },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = BrandIndigo)
-                    )
-                }
-                // The quiz is set to "Set per question" — nudge that this specific question still
-                // needs its own value, since there's no quiz-wide default to fall back on here.
-                if (negativeMarkingMode == "per_question" && draft.negativePoints <= 0) {
-                    Spacer(Modifier.height(10.dp))
-                    InfoAlert("This quiz uses per-question negative marking — set how many points to deduct for this question.")
-                }
-                if (draft.negativePoints > 0) {
-                    Spacer(Modifier.height(8.dp))
-                    Text("Deduct on wrong answer", color = TextSecondary, fontSize = 12.sp)
-                    Spacer(Modifier.height(6.dp))
-                    PointsStepper(
-                        label = "Negative points",
-                        value = draft.negativePoints,
-                        onValueChange = { onUpdate { d -> d.copy(negativePoints = it) } },
-                        minValue = 0.25
-                    )
+                    Spacer(Modifier.height(20.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Enable Negative Marking",
+                            color = TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = draft.negativePoints > 0,
+                            onCheckedChange = { enabled ->
+                                onUpdate { d -> d.copy(negativePoints = if (enabled) d.points else 0.0) }
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = BrandIndigo)
+                        )
+                    }
+                    // The quiz is set to "Set per question" — nudge that this specific question still
+                    // needs its own value, since there's no quiz-wide default to fall back on here.
+                    if (negativeMarkingMode == "per_question" && draft.negativePoints <= 0) {
+                        Spacer(Modifier.height(10.dp))
+                        InfoAlert("This quiz uses per-question negative marking — set how many points to deduct for this question.")
+                    }
+                    if (draft.negativePoints > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("Deduct on wrong answer", color = TextSecondary, fontSize = 12.sp)
+                        Spacer(Modifier.height(6.dp))
+                        PointsStepper(
+                            label = "Negative points",
+                            value = draft.negativePoints,
+                            onValueChange = { onUpdate { d -> d.copy(negativePoints = it) } },
+                            minValue = 0.25
+                        )
+                    }
                 }
             }
-
             Spacer(Modifier.height(12.dp))
             Text("TAGS", color = BrandIndigo, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.5.sp)
             Spacer(Modifier.height(8.dp))
@@ -1091,6 +1109,9 @@ private fun NewQuestionSheet(
             )
 
             Spacer(Modifier.height(16.dp))
+            if (draft.passage != null || draft.videoUrl != null) {
+                AddPassageQuestionButton(!isSaving && (draft.passage?.isNotBlank() == true || youtubeVideoId(draft.videoUrl.orEmpty()) != null), video = draft.videoUrl != null, onClick = onAddAnother)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
                     modifier = Modifier
@@ -1812,7 +1833,7 @@ private fun ReviewStep(uiState: CreateQuizUiState, onEdit: (CreateQuizStep) -> U
         questions.take(if (showAll) questions.size else 5).forEachIndexed { index, question ->
             Row(Modifier.padding(vertical = 8.dp)) {
                 Text("${index + 1}. ", color = TextSecondary, fontSize = 14.sp)
-                MathText(text = question.text, color = TextPrimary, fontSize = 14.sp, maxLines = 3)
+                MathText(text = questionSummary(question.text), color = TextPrimary, fontSize = 14.sp, maxLines = 3)
             }
         }
         if (questions.size > 5) TextButton(onClick = { showAll = !showAll }) {

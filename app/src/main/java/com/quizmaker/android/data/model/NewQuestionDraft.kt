@@ -22,7 +22,10 @@ data class NewQuestionDraft(
      *  award points after submission (see ManualMarkingScreen), since free text can't be
      *  auto-graded. */
     val isUngraded: Boolean = false,
-    val image: QuestionImage? = null
+    val image: QuestionImage? = null,
+    val videoUrl: String? = null,
+    val flashcard: Boolean = false,
+    val passage: String? = null
 )
 
 /** Populates a draft for editing an existing question — used by both Question Bank and Revision. */
@@ -40,13 +43,19 @@ fun Question.toDraft(): NewQuestionDraft {
         .toSet()
         .ifEmpty { setOf(0) }
 
+    val video = readVideoQuestion(text)
+    val reading = readPassage(text)
+    val card = if (type == QuestionType.FREE_TEXT && isUngraded) readFlashcard(text) else null
     return NewQuestionDraft(
-        text = text,
+        flashcard = card != null,
+        videoUrl = video?.url,
+        text = video?.prompt ?: card?.front ?: reading?.prompt ?: text,
+        passage = reading?.passage,
         type = type,
         options = optionTexts,
         correctOptionIndex = correctIndex,
         correctOptionIndices = correctIndices,
-        freeTextAnswer = correctAnswer.orEmpty(),
+        freeTextAnswer = card?.back ?: correctAnswer.orEmpty(),
         points = points,
         negativePoints = negativePoints,
         difficulty = difficulty ?: QuestionDifficulty.MEDIUM,
@@ -54,7 +63,7 @@ fun Question.toDraft(): NewQuestionDraft {
         image = imageUrl?.takeIf { it.isNotBlank() }?.let { QuestionImage.Saved(it) },
         tags = tags,
         explanation = explanation,
-        isUngraded = isUngraded
+        isUngraded = card == null && isUngraded
     )
 }
 

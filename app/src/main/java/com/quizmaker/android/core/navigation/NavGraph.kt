@@ -280,10 +280,6 @@ fun QuizMakerNavGraph(
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
     val showBottomBar = bottomTabs.any { it.route == currentRoute }
-    val guideOwner = if (gate == SessionGate.LOGGED_IN) sessionViewModel.guideOwner() else null
-    var guideExpanded by androidx.compose.runtime.saveable.rememberSaveable(guideOwner) { mutableStateOf(false) }
-    var guideCreateHint by remember { mutableStateOf("create") }
-    var guideAiHint by remember { mutableStateOf("ai") }
     val isDashboard = currentRoute == Screen.Dashboard.route
 
     // One spot covers every screen's screen_view instead of each screen self-reporting — the raw
@@ -419,8 +415,6 @@ fun QuizMakerNavGraph(
                 arguments = listOf(navArgument("source") { type = NavType.StringType; defaultValue = "" })
             ) {
                 AiQuizScreen(
-                    guideExpanded = guideExpanded,
-                    onGuideHint = { guideAiHint = it },
                     onNavigateToCreateQuiz = { ids, title ->
                         navController.navigate(Screen.CreateQuiz.createRoute(ids, title))
                     },
@@ -550,8 +544,6 @@ fun QuizMakerNavGraph(
                     createdQuizId = createdQuiz,
                     onQuizHandled = { entry.savedStateHandle["createdSeriesQuiz"] = null as String? },
                     onCreateQuiz = { navController.navigate(Screen.CreateQuiz.createRoute()) },
-                    onCreateWithAi = { navController.navigate(Screen.AiQuiz.createRoute(source = "paid_tests")) },
-                    onOpenPricing = { navController.navigate(Screen.Pricing.route) },
                     back = { navController.popBackStack() }
                 )
             }
@@ -816,7 +808,6 @@ fun QuizMakerNavGraph(
                 )
             ) { entry ->
                 CreateQuizScreen(
-                    onGuideStep = { guideCreateHint = it },
                     onNavigateBack = { navController.popBackStack() },
                     onQuizCreated = { quizId ->
                         val previous = navController.previousBackStackEntry
@@ -989,11 +980,6 @@ fun QuizMakerNavGraph(
                     .windowInsetsTopHeight(WindowInsets.statusBars)
                     .background(BrandIndigoDark)
             )
-        }
-
-        guideOwner?.let { owner ->
-            TeacherGuide(owner, sessionViewModel.guideCountry?.takeIf { it.first == owner }?.second, currentRoute, guideAiHint, guideCreateHint, guideExpanded, { guideExpanded = it },
-                Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 52.dp, end = 8.dp, start = 8.dp))
         }
 
         // Only needs its own bottom-inset padding when there's no YunoBottomBar below to already

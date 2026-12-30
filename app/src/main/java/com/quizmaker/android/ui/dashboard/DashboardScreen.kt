@@ -166,7 +166,7 @@ fun DashboardScreen(
         DashboardTool("Scanner", R.drawable.ic_quick_scanner, open = onOpenScanner),
         DashboardTool("Create Quiz", R.drawable.ic_quick_create_quiz) { viewModel.onCreateQuizClick(onCreateQuiz) },
         DashboardTool("AI PPT Maker", R.drawable.ic_quick_ppt, open = onOpenPptMaker),
-        DashboardTool("Launch paid test", icon = Icons.Default.AutoStories, open = onLaunchPaidTest),
+        DashboardTool("Launch paid test", R.drawable.ic_quick_paid_test, open = onLaunchPaidTest),
         DashboardTool("AI Marking", R.drawable.ic_quick_marking, open = onOpenAiMarking),
         DashboardTool("Certificate Design", R.drawable.ic_quick_certificate, open = onOpenCertificateDesigner),
         DashboardTool("Assignments", R.drawable.ic_quick_assignments, open = onOpenAssignments),
